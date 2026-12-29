@@ -1,6 +1,10 @@
 [
   {"id": "new_year", "name": "New Year's Day", "rule": "fixed", "month": 1, "day": 1,
-   "icons": [{"id": "fireworks", "label": "Fireworks"}, {"id": "party_hat", "label": "Party hat"}]},
+   "icons": [{"id": "clinking_glasses", "label": "Clinking champagne glasses"},
+             {"id": "champagne_bottle", "label": "Popping champagne bottle"},
+             {"id": "mirror_ball", "label": "Sparkling ball"},
+             {"id": "partying_face", "label": "Partying face"},
+             {"id": "party_hat", "label": "Party hat"}]},
   {"id": "mlk_day", "name": "Martin Luther King Jr. Day", "rule": "nth_weekday", "month": 1, "weekday": 0, "n": 3},
   {"id": "valentines", "name": "Valentine's Day", "rule": "fixed", "month": 2, "day": 14,
    "icons": [{"id": "heart", "label": "Heart"}, {"id": "cupid_arrow", "label": "Cupid's arrow"}]},
@@ -53,6 +57,5 @@
    }},
   {"id": "christmas", "name": "Christmas", "rule": "fixed", "month": 12, "day": 25,
    "icons": [{"id": "tree", "label": "Tree"}, {"id": "santa_hat", "label": "Santa hat"}]},
-  {"id": "boxing_day", "name": "Boxing Day", "rule": "fixed", "month": 12, "day": 26},
-  {"id": "new_years_eve", "name": "New Year's Eve", "rule": "fixed", "month": 12, "day": 31}
+  {"id": "boxing_day", "name": "Boxing Day", "rule": "fixed", "month": 12, "day": 26}
 ]
