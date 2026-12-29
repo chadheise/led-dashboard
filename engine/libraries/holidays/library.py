@@ -123,36 +123,53 @@ def holiday_icons(holiday_id: str) -> list[dict[str, str]]:
 
 # ── Icon loading ────────────────────────────────────────────────────────────
 #
-# Full-color holiday icons from the Twemoji set, pre-rasterized to PNG by
-# `tools/bake_icons.py` and bundled under `icons/`. Resized lazily and cached
-# per (icon, size) so the render loop just reuses the composited image.
+# Full-color holiday icons (mostly Twemoji), pre-rasterized to PNG by
+# `tools/bake_icons.py` and bundled under `icons/`. A square PNG is a static
+# icon; a wide one is an animation strip of square frames, side by side.
+# Frames are resized lazily and cached per (icon, size) so the render loop just
+# indexes a list.
 
 _ICONS_DIR = Path(__file__).parent / "icons"
-_icon_cache: dict[tuple[str, int], Image.Image] = {}
+_ANIMATION_FPS = 12  # keep in sync with tools/holiday_animations.py::FPS
+_icon_cache: dict[tuple[str, int], list[Image.Image]] = {}
 
 
-def holiday_icon_img(icon_id: str, size: int, color: tuple[int, int, int] | None = None) -> Image.Image:
-    """The holiday icon composited onto black, scaled to a size x size square.
-
-    `color` is accepted for call-site compatibility but ignored — the artwork
-    is full-color. Unknown icon ids yield a blank tile.
-    """
-    size = max(8, int(size))
+def _icon_frames(icon_id: str, size: int) -> list[Image.Image]:
+    """The icon's frames at `size`, composited onto black (one if static)."""
     cached = _icon_cache.get((icon_id, size))
     if cached is not None:
         return cached
 
-    img = Image.new("RGB", (size, size), (0, 0, 0))
+    frames: list[Image.Image] = []
     path = _ICONS_DIR / f"{icon_id}.png"
     if path.is_file():
-        icon = Image.open(path).convert("RGBA")
-        if icon.width != size:
-            icon = icon.resize((size, size), Image.LANCZOS)
-        img.paste(icon, (0, 0), icon)
+        strip = Image.open(path).convert("RGBA")
+        side = strip.height
+        for x in range(0, strip.width, side):
+            frame = strip.crop((x, 0, x + side, side))
+            if side != size:
+                frame = frame.resize((size, size), Image.LANCZOS)
+            img = Image.new("RGB", (size, size), (0, 0, 0))
+            img.paste(frame, (0, 0), frame)
+            frames.append(img)
     else:
         logger.warning("No icon asset for holiday icon id %r", icon_id)
-    _icon_cache[(icon_id, size)] = img
-    return img
+        frames.append(Image.new("RGB", (size, size), (0, 0, 0)))
+    _icon_cache[(icon_id, size)] = frames
+    return frames
+
+
+def holiday_icon_img(
+    icon_id: str, size: int, color: tuple[int, int, int] | None = None, t: float = 0.0
+) -> Image.Image:
+    """The holiday icon composited onto black, scaled to a size x size square.
+
+    `t` (seconds, any epoch) selects the frame of an animated icon; static
+    icons ignore it. `color` is accepted for call-site compatibility but
+    ignored - the artwork is full-color. Unknown icon ids yield a blank tile.
+    """
+    frames = _icon_frames(icon_id, max(8, int(size)))
+    return frames[int(t * _ANIMATION_FPS) % len(frames)]
 
 
 # ── Library class ───────────────────────────────────────────────────────────
