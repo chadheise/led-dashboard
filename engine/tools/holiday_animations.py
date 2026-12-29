@@ -458,27 +458,6 @@ def flag(p: float) -> str:
     return _svg("".join(out))
 
 
-def star_burst(p: float) -> str:
-    parts = _parts("star_burst")  # background tile, 11 rays, stick, hub, tips
-    rng = random.Random(5)
-    out = [parts[0], parts[12]]
-    count = 26
-    for i in range(count):
-        # Golden-angle spacing keeps the spray even at every instant.
-        a = i * 2.39996
-        u = (i / count + 2 * p) % 1.0
-        reach = rng.uniform(11, 17)
-        r1 = 2 + reach * _ease_out(u)
-        r0 = 2 + reach * _ease_out(max(0.0, u - 0.3))
-        fade = 1 - _ramp(u, 0.7, 1.0)
-        ca, sa = math.cos(a), math.sin(a)
-        out.append(_line(18 + ca * r0, 21 + sa * r0, 18 + ca * r1, 21 + sa * r1, "#FFCC4D", 1.3, fade))
-        out.append(_circle(18 + ca * r1, 21 + sa * r1, 1.2, "#FFFFFF", fade))
-    out.append(_circle(18, 21, 3.1 + 0.8 * _wave(p, 5), "#FFFFFF"))
-    clip = '<defs><clipPath id="tile"><rect width="36" height="36" rx="4"/></clipPath></defs>'
-    return _svg(clip + f'<g clip-path="url(#tile)">{"".join(out)}</g>')
-
-
 # -- Halloween ----------------------------------------------------------------
 
 
@@ -633,7 +612,6 @@ ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "egg_animated": (egg, 3.0),
     "bunny_animated": (bunny, 2.5),
     "flag_animated": (flag, 1.5),
-    "star_burst_animated": (star_burst, 2.0),
     "pumpkin_animated": (pumpkin, 2.0),
     "ghost_animated": (ghost, 2.5),
     "oil_lamp_animated": (oil_lamp, 2.0),
