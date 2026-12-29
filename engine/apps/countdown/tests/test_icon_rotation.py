@@ -45,7 +45,7 @@ def test_every_holiday_with_graphics_offers_rotation() -> None:
             continue
         field = props[f"{holiday['id']}_icon"]
         assert "rotate" in field["enum"]
-        assert ("rotate_animated" in field["enum"]) == (holiday["id"] == "new_year")
+        assert "rotate_animated" in field["enum"]
         assert set(field["enum"]) == set(field["x-enum-labels"])
 
 

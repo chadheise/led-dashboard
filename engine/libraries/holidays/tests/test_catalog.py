@@ -29,6 +29,12 @@ def test_only_animated_icons_have_multiple_frames(holiday_id: str, icon_id: str)
     assert (len(_icon_frames(icon_id, 28)) > 1) == icon_id.endswith("_animated")
 
 
+def test_every_graphic_has_static_and_animated_versions() -> None:
+    ids = {icon_id for _, icon_id in _ICON_IDS}
+    static = {i for i in ids if not i.endswith("_animated")}
+    assert ids == static | {f"{i}_animated" for i in static}
+
+
 def test_time_advances_and_loops_animated_icon() -> None:
     n = len(_icon_frames("fireworks_animated", 28))
     first = holiday_icon_img("fireworks_animated", 28, t=0.0)
