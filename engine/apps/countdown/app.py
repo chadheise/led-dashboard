@@ -37,6 +37,25 @@ _UNIT_SECONDS: dict[str, int] = {"days": 86400, "hours": 3600, "minutes": 60, "s
 _UNIT_SUFFIX: dict[str, str] = {"years": "y", "days": "d", "hours": "h", "minutes": "m", "seconds": "s"}
 
 
+_DEFAULT_ROTATE_SECONDS = 6.0
+
+
+def _rotation_options(icons: list[dict[str, str]]) -> dict[str, tuple[str, list[str]]]:
+    """The "rotate through all" choices for a holiday: id -> (label, icon ids).
+
+    Holidays with animated graphics get one rotation per style, so the static
+    and animated versions of the same picture never follow each other.
+    """
+    animated = [ic["id"] for ic in icons if ic["id"].endswith("_animated")]
+    static = [ic["id"] for ic in icons if not ic["id"].endswith("_animated")]
+    if not animated:
+        return {"rotate": ("Rotate through all", static)}
+    return {
+        "rotate": ("Rotate through all (static)", static),
+        "rotate_animated": ("Rotate through all (animated)", animated),
+    }
+
+
 def _icon_field_properties() -> dict[str, Any]:
     """One `<holiday_id>_icon` enum field per holiday that has selectable graphics.
 
@@ -47,11 +66,15 @@ def _icon_field_properties() -> dict[str, Any]:
     fields: dict[str, Any] = {}
     for entry in _ICON_HOLIDAYS:
         icons = entry["icons"]
+        rotations = _rotation_options(icons)
         fields[f"{entry['id']}_icon"] = {
             "type": "string",
             "title": f"{entry['name']} graphic",
-            "enum": [ic["id"] for ic in icons],
-            "x-enum-labels": {ic["id"]: ic["label"] for ic in icons},
+            "enum": [ic["id"] for ic in icons] + list(rotations),
+            "x-enum-labels": {
+                **{ic["id"]: ic["label"] for ic in icons},
+                **{rid: label for rid, (label, _) in rotations.items()},
+            },
             "x-show-if": {"field": "holiday", "equals": entry["id"]},
             "default": icons[0]["id"],
         }
@@ -177,6 +200,13 @@ class CountdownApp(DisplayApp):
                 "x-show-if": {"field": "holiday", "equals": "none"},
             },
             **_icon_field_properties(),
+            "graphic_seconds": {
+                "type": "number",
+                "title": "Seconds per graphic",
+                "description": "How long each holiday graphic shows when set to rotate through all",
+                "default": _DEFAULT_ROTATE_SECONDS,
+                "minimum": 1,
+            },
             "units": {
                 "type": "array",
                 "title": "Granularity",
@@ -226,6 +256,7 @@ class CountdownApp(DisplayApp):
         self._event_name: str = ""
         self._target_dt: datetime | None = None
         self._icon_id: str | None = None
+        self._rotation: list[str] = []  # icon ids to cycle through; empty = just _icon_id
         self._resolved: bool = False
         self._fetched_once: bool = False
         self._tz_key: tuple[float, float, str] | None = None
@@ -279,6 +310,7 @@ class CountdownApp(DisplayApp):
         `world_clock` resolves its city list here while ticking the clock there.
         """
         self._fetched_once = True
+        self._rotation = []
 
         if self.config.get("debug", False):
             self._event_name = "Sample Event"
@@ -299,6 +331,7 @@ class CountdownApp(DisplayApp):
             if icons:
                 valid_ids = [ic["id"] for ic in icons]
                 chosen = str(self.config.get(f"{holiday_id}_icon") or "")
+                self._rotation = _rotation_options(icons).get(chosen, ("", []))[1]
                 self._icon_id = chosen if chosen in valid_ids else valid_ids[0]
             else:
                 self._icon_id = None
@@ -314,6 +347,17 @@ class CountdownApp(DisplayApp):
         except ValueError:
             self._target_dt = None
             self._resolved = False
+
+    def _current_icon(self, t: float) -> tuple[str | None, float]:
+        """The icon to draw at epoch time `t`, and the time into its animation."""
+        if not self._rotation:
+            return self._icon_id, t
+        try:
+            seconds = max(1.0, float(self.config.get("graphic_seconds") or _DEFAULT_ROTATE_SECONDS))
+        except (TypeError, ValueError):
+            seconds = _DEFAULT_ROTATE_SECONDS
+        turn, elapsed = divmod(t, seconds)
+        return self._rotation[int(turn) % len(self._rotation)], elapsed
 
     # ── Rendering ────────────────────────────────────────────────────────────────
 
@@ -357,9 +401,10 @@ class CountdownApp(DisplayApp):
 
         icon_img: Image.Image | None = None
         icon_size = 0
-        if self._icon_id:
+        icon_id, icon_t = self._current_icon(t)
+        if icon_id:
             icon_size = max(14, min(h - 2 * pad, w // 3))
-            icon_img = holiday_icon_img(self._icon_id, icon_size, countdown_color, t)
+            icon_img = holiday_icon_img(icon_id, icon_size, countdown_color, icon_t)
 
         text_x = pad + (icon_size + 4 if icon_img is not None else 0)
         avail_w = max(8, w - text_x - pad)
