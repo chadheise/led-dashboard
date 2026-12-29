@@ -14,6 +14,7 @@ from tests.framework.clock import FIXED_NOW
 
 _JULY4 = datetime(2026, 7, 4, 0, 0, tzinfo=timezone.utc)
 _HALLOWEEN = datetime(2026, 10, 31, 0, 0, tzinfo=timezone.utc)
+_NEW_YEAR = datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
 _PAST = datetime(2026, 6, 1, 0, 0, tzinfo=timezone.utc)
 
 assert _PAST < FIXED_NOW < _JULY4  # fixture sanity
@@ -39,6 +40,10 @@ def _fixtures() -> dict[str, dict[str, Any]]:
         "holiday_icon": {
             "config": {"units": ["days", "hours", "minutes"]},
             "seed": _seed("Halloween", _HALLOWEEN, icon_id="pumpkin"),
+        },
+        "animated_icon": {
+            "config": {"units": ["days", "hours", "minutes"]},
+            "seed": _seed("New Year's Day", _NEW_YEAR, icon_id="fireworks_animated"),
         },
         "hours_minutes_seconds": {
             "config": {"units": ["hours", "minutes", "seconds"]},

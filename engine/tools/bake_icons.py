@@ -11,7 +11,8 @@ Two icon families are produced:
   ``libraries/open_meteo/icons/<name>.png`` plus a shared ``meta.json``.
 
 * **Countdown** — Twemoji holiday glyphs, rasterized to static 64x64 PNGs at
-  ``libraries/holidays/icons/<icon_id>.png``.
+  ``libraries/holidays/icons/<icon_id>.png``, plus the original fireworks and
+  the ``<icon_id>_animated.png`` sprite strips from ``holiday_animations.py``.
 
 Frames are rendered oversized, cropped to the union alpha bounding box of the
 whole animation (the sources carry generous padding that would waste pixels
@@ -34,6 +35,8 @@ from pathlib import Path
 
 import cairosvg
 from PIL import Image
+
+import holiday_animations
 
 TOOLS_DIR = Path(__file__).parent
 ENGINE_DIR = TOOLS_DIR.parent
@@ -390,6 +393,11 @@ def bake_weather() -> None:
     (WEATHER_OUT / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _render_holiday_svg(svg: str) -> Image.Image:
+    png = cairosvg.svg2png(bytestring=svg.encode(), output_width=RENDER_SIZE, output_height=RENDER_SIZE)
+    return Image.open(io.BytesIO(png)).convert("RGBA").resize((SPRITE_SIZE, SPRITE_SIZE), Image.LANCZOS)
+
+
 def bake_holidays() -> None:
     HOLIDAY_OUT.mkdir(parents=True, exist_ok=True)
     for path in sorted(TWEMOJI_DIR.glob("*.svg")):
@@ -398,6 +406,16 @@ def bake_holidays() -> None:
         frame = _square_crop([frame])[0].resize((SPRITE_SIZE, SPRITE_SIZE), Image.LANCZOS)
         frame.save(HOLIDAY_OUT / f"{path.stem}.png", optimize=True)
         print(f"  {path.stem}")
+
+    _render_holiday_svg(holiday_animations.fireworks_still()).save(HOLIDAY_OUT / "fireworks.png", optimize=True)
+    print("  fireworks")
+    for icon_id, (frame_svg, seconds) in holiday_animations.ANIMATIONS.items():
+        n_frames = round(seconds * holiday_animations.FPS)
+        strip = Image.new("RGBA", (SPRITE_SIZE * n_frames, SPRITE_SIZE))
+        for i in range(n_frames):
+            strip.paste(_render_holiday_svg(frame_svg(i / n_frames)), (i * SPRITE_SIZE, 0))
+        strip.save(HOLIDAY_OUT / f"{icon_id}.png", optimize=True)
+        print(f"  {icon_id}: {n_frames} frames")
 
 
 if __name__ == "__main__":

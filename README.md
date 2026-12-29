@@ -515,7 +515,7 @@ After first run, all state is stored in `data/state.json` and managed through th
 ## Icon credits
 
 - **Weather icons** — the Weather app's animated icons are the free [amCharts SVG weather icons](https://www.amcharts.com/free-animated-svg-weather-icons/) (CC BY 4.0), pre-baked from SVG into PNG sprite strips by `engine/tools/bake_icons.py`.
-- **Holiday icons** — the Countdown app's icons are from [Twemoji](https://github.com/jdecked/twemoji) (graphics CC BY 4.0), rasterized by the same script. The champagne bottle's green is brightened from the original so it reads on an LED panel.
+- **Holiday icons** — the Countdown app's icons are from [Twemoji](https://github.com/jdecked/twemoji) (graphics CC BY 4.0), rasterized by the same script. The champagne bottle's green is brightened from the original so it reads on an LED panel, the animated versions are derived from the same artwork, and the fireworks and animated mirror ball are original (`engine/tools/holiday_animations.py`).
 
 To regenerate the committed PNG assets after changing the sources under `engine/tools/icon_sources/`, install `cairosvg` (see `engine/requirements-dev.txt`) and run `python tools/bake_icons.py` from the `engine` directory.
 

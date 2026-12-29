@@ -342,13 +342,14 @@ class CountdownApp(DisplayApp):
         # Fallback ladder: full breakdown first, then progressively drop the
         # finest units ("3d 07h 15m" -> "3d 07h" -> "3d") for narrow panels.
         candidates = [_format_countdown(parts[:k]) for k in range(len(parts), 0, -1)]
-        self._draw_countdown(text_color, countdown_color, candidates)
+        self._draw_countdown(text_color, countdown_color, candidates, now.timestamp())
 
     def _draw_countdown(
         self,
         text_color: tuple[int, int, int],
         countdown_color: tuple[int, int, int],
         countdown_strs: list[str],
+        t: float,
     ) -> None:
         w, h = self.canvas.width, self.canvas.height
         pad = 2
@@ -358,7 +359,7 @@ class CountdownApp(DisplayApp):
         icon_size = 0
         if self._icon_id:
             icon_size = max(14, min(h - 2 * pad, w // 3))
-            icon_img = holiday_icon_img(self._icon_id, icon_size, countdown_color)
+            icon_img = holiday_icon_img(self._icon_id, icon_size, countdown_color, t)
 
         text_x = pad + (icon_size + 4 if icon_img is not None else 0)
         avail_w = max(8, w - text_x - pad)
