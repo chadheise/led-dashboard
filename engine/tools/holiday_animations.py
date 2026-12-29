@@ -1,9 +1,9 @@
-"""Animated holiday icons, plus the original fireworks artwork.
+"""Animated holiday icons, plus the still icons drawn from scratch.
 
 Each animation is a function of loop position ``p`` (0 <= p < 1) returning a
 complete SVG document, so every loop closes seamlessly by construction. Most
 re-pose the parts of a committed Twemoji source; the ones whose parts can't move
-that way (fireworks, mirror ball, rainbow, flag, paper fan) are drawn from scratch. ``bake_icons.py`` rasterizes the
+that way (fireworks, mirror ball, rainbow, flag, paper fan, sleigh, snowflakes) are drawn from scratch. ``bake_icons.py`` rasterizes the
 frames into horizontal sprite strips.
 """
 
@@ -597,6 +597,147 @@ def santa_hat(p: float) -> str:
     return _svg(_g(head, f"translate(0 {-0.9 * laugh:.2f}) rotate({3 * _wave(p):.2f} 16 34)"), "-2 -2.5 42 42")
 
 
+def _reindeer(stride: float, nose: str) -> str:
+    """A galloping reindeer facing right, centered on its body; `stride` is 0..1."""
+    far, near = "#8A5230", "#C07F4C"
+    legs = []
+    for hip, phase, color in ((-2.4, 0.5, far), (3.0, 0.15, far), (-3.0, 0.4, near), (2.4, 0.0, near)):
+        a = 0.75 * math.sin(TAU * (stride + phase))
+        knee = (hip + 2.2 * math.sin(a), 1.0 + 2.2 * math.cos(a))
+        b = a - 0.5 * (1 + math.cos(TAU * (stride + phase)))
+        legs.append(_polyline([(hip, 1.0), knee, (knee[0] + 2.0 * math.sin(b), knee[1] + 2.0 * math.cos(b))], color, 1.1))
+    antlers = "".join(_polyline(pts, "#8A5A2B", 0.8) for pts in (
+        [(5.6, -5.2), (4.9, -7.4), (3.4, -8.6)], [(5.0, -7.2), (6.2, -9.0)], [(5.3, -6.3), (3.4, -6.4)]))
+    return (
+        "".join(legs[:2]) + antlers + _circle(-4.2, -1.0, 0.8, "#FFFFFF")
+        + _ellipse(0, 0, 4.2, 2.0, near) + "".join(legs[2:])
+        + _poly([(1.8, -1.2), (4.9, -5.0), (6.4, -4.0), (4.0, 1.0)], near)
+        + _ellipse(6.6, -4.5, 1.8, 1.15, near) + _circle(6.5, -4.9, 0.4, "#2A1A10")
+        + _line(3.0, -2.6, 4.7, -0.9, "#E8203A", 0.9) + _circle(8.3, -4.2, 0.95, nose)
+    )
+
+
+def _sleigh() -> str:
+    """Santa in his sleigh, facing right."""
+    return (
+        _circle(-3.4, -3.4, 2.8, "#3E9B45") + _circle(-3.4, -6.2, 0.9, "#FFC83A")  # sack
+        + _ellipse(1.0, -1.8, 2.5, 2.8, "#E8203A") + _circle(1.4, -5.0, 1.8, "#FFD3A6")
+        + _ellipse(1.9, -3.8, 1.7, 1.5, "#FFFFFF")
+        + _poly([(-0.6, -6.0), (3.2, -6.2), (1.0, -8.6), (-1.6, -8.4)], "#E8203A")
+        + _line(-0.4, -6.0, 3.0, -6.2, "#FFFFFF", 1.0) + _circle(-1.7, -8.0, 0.9, "#FFFFFF")
+        + '<path fill="#C4122F" d="M-7-4.4Q-7.2 2.6-3 2.6H3.6Q7 2.4 7-2.6 5.4.2 3.4-.2H-1Q-3.4-.6-4.2-4.4Z"/>'
+        + _polyline([(-7.0, -4.4), (-4.2, -4.4), (-3.2, -1.2), (-1.0, -0.2), (3.4, -0.2), (5.6, -0.6), (7.0, -2.6)], "#FFC83A", 0.8)
+        + _line(-3.5, 2.6, -3.5, 4.4, "#FFC83A", 0.8) + _line(3.0, 2.6, 3.0, 4.4, "#FFC83A", 0.8)
+        + _polyline([(-6.4, 4.4), (5.0, 4.4), (7.2, 3.6), (7.8, 1.8)], "#FFC83A", 1.0)
+        + _line(2.2, -2.2, 4.6, -2.6, "#E8203A", 1.3) + _circle(4.8, -2.6, 0.7, "#FFFFFF")
+    )
+
+
+def _sleigh_team(x: float, scale: float, path: Callable[[float], float], stride: float, trail: float | None) -> str:
+    """Two reindeer pulling the sleigh along `path`, with the leader at `x`."""
+    spots = [x, x - 13 * scale, x - 29 * scale]
+    placed = []
+    for sx in spots:
+        slope = math.degrees(math.atan2(path(sx + 1) - path(sx - 1), 2))
+        placed.append(f"translate({sx:.2f} {path(sx):.2f}) rotate({slope:.2f}) scale({scale})")
+    out = []
+    if trail is not None:  # stardust shed behind the runners
+        for i in range(9):
+            back = 8 + 2.0 * i
+            sx = spots[2] - back * scale
+            size = (1.9 - 0.13 * i) * (0.55 + 0.45 * math.sin(TAU * (6 * trail + i * 0.37)))
+            out.append(_sparkle(sx, path(sx) + 2.5 * math.sin(i * 2.4), size, "#FFE07A", 0.35))
+    rein = [(x + 3.5 * scale, path(x + 3.5 * scale) - 1.6 * scale), (spots[1] + 3.5 * scale, path(spots[1] + 3.5 * scale) - 1.6 * scale),
+            (spots[2] + 4.8 * scale, path(spots[2] + 4.8 * scale) - 2.6 * scale)]
+    out.append(_polyline(rein, "#E8203A", 0.6))
+    out.append(_g(_sleigh(), placed[2]))
+    out.append(_g(_reindeer(stride + 0.35, "#2A1A10"), placed[1]))
+    out.append(_g(_reindeer(stride, "#FF2A2A"), placed[0]))
+    return "".join(out)
+
+
+def _moonlit_sky(p: float) -> str:
+    out = [_circle(18, 17, 15.5, "#F7E9B0")]
+    out += [_circle(x, y, r, "#E6D28C") for x, y, r in ((12, 10, 2.6), (24, 8, 1.7), (26, 22, 3.0), (13, 25, 2.0), (18, 15, 1.3))]
+    for i, (x, y) in enumerate(((2.5, 4), (33.5, 3), (3, 32), (33, 31.5))):
+        out.append(_sparkle(x, y, 1.5 + 0.8 * _wave(p, 2, i * 0.3), "#FFFFFF", 0.3))
+    return "".join(out)
+
+
+def santa_sleigh(p: float) -> str:
+    # The team is longer than the icon, so it flies through: Rudolph first, Santa last.
+    x = -10 + 94 * p
+
+    def path(sx: float) -> float:
+        return 28 - 9 * math.sin(math.pi * max(-0.2, min(1.2, sx / 36))) + 0.5 * _wave(p, 4)
+
+    return _svg(_moonlit_sky(p) + _sleigh_team(x, 1.0, path, 8 * p, p))
+
+
+def santa_sleigh_still() -> str:
+    return _svg(_moonlit_sky(0.1) + _sleigh_team(29.2, 0.78, lambda sx: 25.5 - 0.28 * sx, 0.05, None))
+
+
+def _snowflake(x: float, y: float, r: float, turn: float, color: str) -> str:
+    out = []
+    for arm in range(6):
+        a = math.radians(60 * arm + turn)
+        ca, sa = math.cos(a), math.sin(a)
+        out.append(_line(x, y, x + r * ca, y + r * sa, color, 0.5 + 0.17 * r))
+        if r > 3:  # barbs only where the panel can resolve them
+            for side in (-1, 1):
+                b = a + side * math.pi / 4
+                bx, by = x + 0.55 * r * ca, y + 0.55 * r * sa
+                out.append(_line(bx, by, bx + 0.36 * r * math.cos(b), by + 0.36 * r * math.sin(b), color, 0.4 + 0.13 * r))
+    return "".join(out)
+
+
+def snowfall(p: float) -> str:
+    out = [_snow(p, 14, 21)]
+    # (x, start height, radius, 60-degree turns per loop, color); a flake looks
+    # identical every 60 degrees, so whole turns close the loop.
+    flakes = [(9, 0.18, 6.8, 1, "#FFFFFF"), (27, 0.62, 6.2, -1, "#BFE6FF"), (28.5, 0.12, 4.2, 1, "#FFFFFF"),
+              (7, 0.72, 4.4, -1, "#8CD0FF"), (18, 0.42, 3.8, 1, "#BFE6FF")]
+    for i, (x, start, r, turns, color) in enumerate(flakes):
+        y = -8 + 52 * ((start + p) % 1.0)
+        out.append(_snowflake(x + 1.6 * _wave(p, 1, i * 0.23), y, r, 60 * turns * p + 15 * i, color))
+    return _svg("".join(out))
+
+
+def snowfall_still() -> str:
+    return snowfall(0.24)
+
+
+def snowman(p: float) -> str:
+    # 0-1 body+head, 2 hat, 3 brim, 4 scarf, 5 buttons, 6 nose, 7 eyes, 8 both arms
+    parts = _parts("snowman")
+    clips = ('<defs><clipPath id="l"><rect x="-4" y="0" width="22" height="36"/></clipPath>'
+             '<clipPath id="r"><rect x="18" y="0" width="22" height="36"/></clipPath></defs>')
+    tip = math.sin(math.pi * _ramp(p, 0.55, 0.95))  # wave hello, then tip the hat
+    greet = 16 * math.sin(TAU * 3 * _ramp(p, 0.0, 0.5))
+    hat = _g(parts[2] + parts[3] + _line(13.5, 5.2, 22.5, 5.2, "#E8203A", 1.5),
+             f"translate({1.5 * tip:.2f} {-2.8 * tip:.2f}) rotate({14 * tip:.2f} 24 7)")
+    blink = _g(parts[7], _scale_about(18, 10, 1, 0.15 if 0.5 < p < 0.55 else 1.0))
+    left = _g(f'<g clip-path="url(#l)">{parts[8]}</g>', f"rotate({7 * _wave(p, 2):.2f} 10 21)")
+    right = _g(f'<g clip-path="url(#r)">{parts[8]}</g>', f"rotate({greet - 14 * tip:.2f} 26 21)")
+    head = _g(parts[1] + parts[6] + blink + hat, f"rotate({4 * _wave(p):.2f} 18 17)")
+    body = _g(parts[0] + parts[5] + head + parts[4] + left + right, f"rotate({2.5 * _wave(p):.2f} 18 36)")
+    ground = _ellipse(18, 37.5, 22, 3.6, "#FFFFFF")
+    return _svg(clips + _snow(p, 10, 8) + ground + body, "-3 -6 42 42")
+
+
+def snowman_still() -> str:
+    return snowman(0.0)
+
+
+# Static icons drawn here rather than rasterized straight from a Twemoji source.
+STILLS: dict[str, Callable[[], str]] = {
+    "fireworks": fireworks_still,
+    "santa_sleigh": santa_sleigh_still,
+    "snowfall": snowfall_still,
+    "snowman": snowman_still,
+}
+
 # icon id -> (frame function, loop length in seconds)
 ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "clinking_glasses_animated": (clinking_glasses, 2.0),
@@ -622,4 +763,7 @@ ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "paper_fan_animated": (paper_fan, 2.5),
     "tree_animated": (tree, 2.0),
     "santa_hat_animated": (santa_hat, 2.5),
+    "santa_sleigh_animated": (santa_sleigh, 4.0),
+    "snowfall_animated": (snowfall, 4.0),
+    "snowman_animated": (snowman, 3.0),
 }

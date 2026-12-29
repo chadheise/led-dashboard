@@ -11,7 +11,7 @@ Two icon families are produced:
   ``libraries/open_meteo/icons/<name>.png`` plus a shared ``meta.json``.
 
 * **Countdown** — Twemoji holiday glyphs, rasterized to static 64x64 PNGs at
-  ``libraries/holidays/icons/<icon_id>.png``, plus the original fireworks and
+  ``libraries/holidays/icons/<icon_id>.png``, plus the drawn stills and
   the ``<icon_id>_animated.png`` sprite strips from ``holiday_animations.py``.
 
 Frames are rendered oversized, cropped to the union alpha bounding box of the
@@ -407,8 +407,9 @@ def bake_holidays() -> None:
         frame.save(HOLIDAY_OUT / f"{path.stem}.png", optimize=True)
         print(f"  {path.stem}")
 
-    _render_holiday_svg(holiday_animations.fireworks_still()).save(HOLIDAY_OUT / "fireworks.png", optimize=True)
-    print("  fireworks")
+    for icon_id, still_svg in holiday_animations.STILLS.items():
+        _render_holiday_svg(still_svg()).save(HOLIDAY_OUT / f"{icon_id}.png", optimize=True)
+        print(f"  {icon_id}")
     for icon_id, (frame_svg, seconds) in holiday_animations.ANIMATIONS.items():
         n_frames = round(seconds * holiday_animations.FPS)
         strip = Image.new("RGBA", (SPRITE_SIZE * n_frames, SPRITE_SIZE))

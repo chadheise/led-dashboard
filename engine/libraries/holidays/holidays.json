@@ -90,6 +90,12 @@
    "icons": [{"id": "tree", "label": "Tree"},
              {"id": "tree_animated", "label": "Tree (animated)"},
              {"id": "santa_hat", "label": "Santa hat"},
-             {"id": "santa_hat_animated", "label": "Santa hat (animated)"}]},
+             {"id": "santa_hat_animated", "label": "Santa hat (animated)"},
+             {"id": "santa_sleigh", "label": "Santa's sleigh"},
+             {"id": "santa_sleigh_animated", "label": "Santa's sleigh (animated)"},
+             {"id": "snowfall", "label": "Falling snowflakes"},
+             {"id": "snowfall_animated", "label": "Falling snowflakes (animated)"},
+             {"id": "snowman", "label": "Snowman"},
+             {"id": "snowman_animated", "label": "Snowman (animated)"}]},
   {"id": "boxing_day", "name": "Boxing Day", "rule": "fixed", "month": 12, "day": 26}
 ]
