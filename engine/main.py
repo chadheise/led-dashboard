@@ -165,6 +165,13 @@ async def _prefetch_flight_tracker(store: StateStore) -> None:
             logger.warning("FlightAware: startup prefetch failed for %s: %s", ident, exc)
 
 
+# Least time per frame left to everything else on the event loop (API, WebSocket,
+# fetches), even when frames overrun. The rgbmatrix binding holds the GIL while it
+# waits for vsync, so that wait gives the API nothing; idling first mostly just
+# shortens it rather than costing frame rate.
+_MIN_IDLE = 0.010
+
+
 async def _render_loop(scene_manager: SceneManager, fps: int) -> None:
     """Render at a steady `fps`, sleeping out whatever is left of each frame.
 
@@ -188,14 +195,11 @@ async def _render_loop(scene_manager: SceneManager, fps: int) -> None:
             logger.warning("Render loop error: %s", exc)
         deadline += interval
         now = time.monotonic()
-        if now < deadline:
-            await asyncio.sleep(deadline - now)
-        else:
-            # Fell behind (slow frame, or render_frame returned early while
-            # paused). Resync so we don't chase a stale deadline, and always
-            # yield -- otherwise a cheap frame turns this into a busy loop.
-            deadline = now
-            await asyncio.sleep(0)
+        # Fell behind (slow frame): resync so we don't chase a stale deadline.
+        # A zero-length sleep here would let the event loop take only one step per
+        # frame, and an API request needs several.
+        deadline = max(deadline, now + _MIN_IDLE)
+        await asyncio.sleep(deadline - now)
 
 
 def _release_boot_display() -> None:

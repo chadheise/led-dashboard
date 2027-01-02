@@ -33,3 +33,12 @@ def test_bold_variant_same_height(size: int = 12) -> None:
 
 def test_empty_text_has_requested_height() -> None:
     assert render_text("", (255, 255, 255), 12, fixed_h=10).height == 10
+
+
+def test_render_text_result_can_be_drawn_on_without_affecting_later_calls() -> None:
+    from libraries.text_renderer.library import render_text
+
+    first = render_text("Cached", (255, 0, 0), 12)
+    expected = first.tobytes()
+    first.paste((0, 255, 0), (0, 0, *first.size))
+    assert render_text("Cached", (255, 0, 0), 12).tobytes() == expected

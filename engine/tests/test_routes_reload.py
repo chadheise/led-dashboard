@@ -29,6 +29,9 @@ class FakeSceneManager:
     async def set_playlist(self, entries: list[SMEntry]) -> None:
         self.calls.append(entries)
 
+    def set_paused(self, paused: bool) -> None:
+        pass
+
     @property
     def last(self) -> list[SMEntry]:
         return self.calls[-1]

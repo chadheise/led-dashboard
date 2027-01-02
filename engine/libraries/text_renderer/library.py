@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -179,6 +180,7 @@ def measure_text(
     return bbox[2] - bbox[0], bbox[3] - bbox[1]
 
 
+@lru_cache(maxsize=1024)
 def can_fit_text(max_width: int, size: int, text: str, bold: bool = False) -> bool:
     """Return True if text renders within max_width pixels at the given font size."""
     font  = _resolve_font(size, bold)
@@ -266,7 +268,29 @@ def render_text(
 
     fixed_h forces the output image to a specific height; shorter glyphs are
     centred, taller ones are scaled down with NEAREST resampling.
+
+    Results are cached, since apps redraw mostly unchanged text every frame and
+    rasterising it is slow enough on the Pi to hold up the API. The caller gets
+    its own copy, so it is free to draw on it.
     """
+    return _render_text(
+        text, tuple(color), size, bold, aliasing, fixed_h,
+        high_res_font, low_res_font, threshold,
+    ).copy()
+
+
+@lru_cache(maxsize=128)
+def _render_text(
+    text: str,
+    color: tuple[int, int, int],
+    size: int,
+    bold: bool,
+    aliasing: bool,
+    fixed_h: int | None,
+    high_res_font: Path | str | None,
+    low_res_font: Path | str | None,
+    threshold: int,
+) -> Image.Image:
     if not text:
         h = fixed_h if fixed_h is not None else max(1, size)
         return Image.new("RGB", (1, h))

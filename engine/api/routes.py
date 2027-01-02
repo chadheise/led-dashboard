@@ -388,6 +388,8 @@ async def play_single_module(request: Request, module_id: str) -> dict[str, Any]
     await request.app.state.scene_manager.set_playlist(
         [_single_module_entry(store, module)]
     )
+    # Like prev/next, choosing something to show resumes a paused display.
+    request.app.state.scene_manager.set_paused(False)
     return {"ok": True, "active_single_module_id": module_id}
 
 
@@ -399,6 +401,7 @@ async def activate_playlist(request: Request, playlist_id: str) -> dict[str, Any
     store.set_active_single_module(None)
     store.set_active(playlist_id)
     await _reload_scene_manager(request, playlist_id)
+    request.app.state.scene_manager.set_paused(False)
     return {"ok": True, "active_playlist_id": playlist_id}
 
 

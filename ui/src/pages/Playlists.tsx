@@ -256,7 +256,13 @@ export default function Playlists() {
   };
 
   const activate = async (id: string) => {
-    await fetch(`/api/playlists/${id}/activate`, { method: "POST" });
+    try {
+      await apiFetch(`/api/playlists/${id}/activate`, { method: "POST" });
+    } catch {
+      showToast("Could not switch the display - please retry", "error");
+      return;
+    }
+    setPaused(false);
     setActiveSingleModuleId(null); // clears active indicator; selectedModuleId is preserved
     setPlaylists((prev) => prev.map((p) => ({ ...p, is_active: p.id === id })));
   };
@@ -330,11 +336,15 @@ export default function Playlists() {
 
   // ── Single-module quick-play ───────────────────────────────────────────────
   const activateSingleModuleById = async (id: string) => {
-    const res = await fetch(`/api/play/module/${id}`, { method: "POST" });
-    if (res.ok) {
-      setActiveSingleModuleId(id);
-      setPlaylists((prev) => prev.map((p) => ({ ...p, is_active: false })));
+    try {
+      await apiFetch(`/api/play/module/${id}`, { method: "POST" });
+    } catch {
+      showToast("Could not switch the display - please retry", "error");
+      return;
     }
+    setPaused(false);
+    setActiveSingleModuleId(id);
+    setPlaylists((prev) => prev.map((p) => ({ ...p, is_active: false })));
   };
 
   const activateSingleModule = () => {
