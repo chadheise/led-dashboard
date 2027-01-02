@@ -75,7 +75,8 @@ def _fixtures() -> dict[str, dict[str, Any]]:
             for background, name, target, icon_id in (
                 ("fireworks", "Independence Day", _JULY4, "flag_animated"),
                 ("waving_flag", "Independence Day", _JULY4, "fireworks_animated"),
-                ("ghosts_witches", "Halloween", _HALLOWEEN, "pumpkin_animated"),
+                ("halloween_mix", "Halloween", _HALLOWEEN, "pumpkin_animated"),
+                ("bats", "Halloween", _HALLOWEEN, "ghost_animated"),
                 ("snow", "Christmas", _CHRISTMAS, "tree_animated"),
                 ("stars", "Christmas", _CHRISTMAS, "santa_sleigh_animated"),
             )

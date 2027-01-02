@@ -41,7 +41,7 @@ _HOLIDAY_BACKGROUNDS: dict[str, list[str]] = {
     _BIRTHDAY: ["confetti", "fireworks"],
     "new_year": ["confetti", "fireworks"],
     "independence_day": ["fireworks", "waving_flag"],
-    "halloween": ["ghosts_witches"],
+    "halloween": ["halloween_mix", "ghosts", "witches", "bats"],
     "christmas": ["snow", "stars"],
 }
 

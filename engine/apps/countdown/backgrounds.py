@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import lru_cache
 
 from PIL import Image, ImageDraw
@@ -147,12 +147,13 @@ def _draw_burst(draw: ImageDraw.ImageDraw, x: float, y: float, radius: float, co
         draw.ellipse((x - 1.5, y - 1.5, x + 1.5, y + 1.5), fill=(255, 255, 255))
 
 
-# -- Ghosts and witches -------------------------------------------------------
+# -- Halloween fliers ----------------------------------------------------------
 
 _SPRITE_COLORS = {
     "W": (196, 200, 224), "K": (20, 16, 40),  # ghost sheet, eyes
     "P": (136, 62, 214), "O": (255, 140, 26), "G": (98, 200, 74),  # witch's clothes, hatband, skin
     "R": (190, 84, 30), "B": (168, 106, 52), "Y": (236, 184, 72),  # hair, broomstick, bristles
+    "M": (132, 112, 178), "E": (255, 120, 20),  # bat (black would vanish on the panel), its eyes
 }
 _GHOST = ["...WWWW...", "..WWWWWW..", ".WWWWWWWW.", ".WWWKWWKW.", ".WWWKWWKW.", "WWWWWWWWWW",
           ".WWWWKKWW.", ".WWWWWWWW.", ".WWWWWWWW."]
@@ -172,6 +173,11 @@ _WITCH = [  # facing right
     "YY......PP......",
     "........KK......",
 ]
+_BATS = [  # wings up, level, down
+    ["M...........M", "MM..M...M..MM", "MMM.MMMMM.MMM", ".MMMMEMEMMMM.", "...MMMMMMM...", ".....MMM.....", "............."],
+    [".............", "....M...M....", ".MMMMMMMMMMM.", "MMMMMEMEMMMMM", "MM.MMMMMMM.MM", "M....MMM....M", "............."],
+    [".............", "....M...M....", "....MMMMM....", "..MMMEMEMMM..", ".MMMMMMMMMMM.", "MMM..MMM..MMM", "M...........M"],
+]
 
 
 def _sprite(rows: list[str]) -> Image.Image:
@@ -188,28 +194,46 @@ def _both_ways(right: Image.Image) -> tuple[Image.Image, Image.Image]:
     return right.transpose(Image.Transpose.FLIP_LEFT_RIGHT), right
 
 
-_GHOST_SPRITES = [_both_ways(_sprite(_GHOST + hem)) for hem in _GHOST_HEMS]
-_WITCH_SPRITE = _both_ways(_sprite(_WITCH))
+# kind -> (animation frames, frames per second, speed range, bob height, bob rate)
+_FLIERS = {
+    "ghost": ([_both_ways(_sprite(_GHOST + hem)) for hem in _GHOST_HEMS], 2.5, (6, 10), 2.0, 1.6),
+    "witch": ([_both_ways(_sprite(_WITCH))], 1.0, (15, 21), 1.0, 2.6),
+    "bat": ([_both_ways(_sprite(_BATS[k])) for k in (0, 1, 2, 1)], 11.0, (10, 17), 3.5, 3.1),
+}
 
 
-def draw_ghosts_and_witches(img: Image.Image, t: float) -> None:
-    """Little ghosts bobbing along while witches zip past on broomsticks."""
+def _draw_fliers(img: Image.Image, t: float, kinds: Sequence[str], spacing: int) -> None:
+    """Fly `kinds` in turn across the screen, one per `spacing` pixels of width."""
     w, h = img.size
-    count = max(2, round(w / 42))
-    for i in range(count):
-        witch = i % 2 == 1
+    for i in range(max(3, round(w / spacing))):
+        frames, fps, speeds, bob, bob_rate = _FLIERS[kinds[i % len(kinds)]]
         rng = random.Random(400 + i)
-        speed = rng.uniform(15, 21) if witch else rng.uniform(6, 10)
         right = rng.random() < 0.5
         span = w + 40  # each flier leaves the screen completely before returning
-        lap, along = divmod(speed * t + span * ((i * 0.618034) % 1.0), span)
-        sprite = (_WITCH_SPRITE if witch else _GHOST_SPRITES[int(2.5 * t + i) % 2])[right]
+        lap, along = divmod(rng.uniform(*speeds) * t + span * ((i * 0.618034) % 1.0), span)
+        sprite = frames[int(fps * t + i) % len(frames)][right]
         x = along - 20 if right else w + 20 - along
-        room = h - sprite.height
         # Each lap takes a new height; golden-ratio steps keep the fliers apart.
-        y = room * ((0.15 + i * 0.618034 + int(lap) * 0.381966) % 1.0)
-        y += (1.0 if witch else 2.0) * math.sin((2.6 if witch else 1.6) * t + i)
+        y = (h - sprite.height) * ((0.15 + i * 0.618034 + int(lap) * 0.381966) % 1.0)
+        y += bob * math.sin(bob_rate * t + i)
         img.paste(sprite, (round(x), round(y)), sprite)
+
+
+def draw_halloween_mix(img: Image.Image, t: float) -> None:
+    """Ghosts bobbing, witches zipping past on broomsticks, bats flapping about."""
+    _draw_fliers(img, t, ("ghost", "witch", "bat"), 32)
+
+
+def draw_ghosts(img: Image.Image, t: float) -> None:
+    _draw_fliers(img, t, ("ghost",), 36)
+
+
+def draw_witches(img: Image.Image, t: float) -> None:
+    _draw_fliers(img, t, ("witch",), 46)
+
+
+def draw_bats(img: Image.Image, t: float) -> None:
+    _draw_fliers(img, t, ("bat",), 26)
 
 
 # -- Waving flag --------------------------------------------------------------
@@ -263,7 +287,10 @@ def draw_waving_flag(img: Image.Image, t: float) -> None:
 BACKGROUNDS: dict[str, tuple[str, Callable[[Image.Image, float], None]]] = {
     "confetti": ("Confetti", draw_confetti),
     "fireworks": ("Fireworks", draw_fireworks),
-    "ghosts_witches": ("Ghosts & witches", draw_ghosts_and_witches),
+    "halloween_mix": ("Ghosts, witches & bats", draw_halloween_mix),
+    "ghosts": ("Ghosts", draw_ghosts),
+    "witches": ("Witches", draw_witches),
+    "bats": ("Bats", draw_bats),
     "waving_flag": ("Waving flag", draw_waving_flag),
     "snow": ("Falling snow", draw_snow),
     "stars": ("Twinkling stars", draw_stars),
