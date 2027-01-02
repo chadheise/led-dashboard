@@ -1,4 +1,4 @@
-"""Full-screen falling confetti, drawn behind the birthday countdown."""
+"""Full-screen falling confetti, drawn behind festive countdowns."""
 
 from __future__ import annotations
 

@@ -94,9 +94,11 @@ def test_confetti_covers_the_whole_screen_and_moves() -> None:
     assert frames[0] != frames[1]
 
 
-def test_only_birthdays_have_confetti() -> None:
+@pytest.mark.parametrize(
+    "holiday,expected", [("birthday", True), ("new_year", True), ("halloween", False), ("none", False)]
+)
+def test_which_countdowns_have_confetti(holiday: str, expected: bool) -> None:
     app = _app(birthday_date="1990-12-25")
-    assert app._confetti
-    app.config = {"holiday": "halloween"}
+    app.config = {**app.config, "holiday": holiday}
     asyncio.run(app.fetch_data())
-    assert not app._confetti
+    assert app._confetti == expected

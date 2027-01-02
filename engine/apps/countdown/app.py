@@ -35,6 +35,7 @@ _HOLIDAY_LABELS.update({h["id"]: h["name"] for h in _HOLIDAY_OPTIONS})
 _ICON_HOLIDAYS: list[dict[str, Any]] = [h for h in _HOLIDAY_OPTIONS if h.get("icons")]
 
 _BIRTHDAY = "birthday"  # catalog entry whose date comes from the user
+_CONFETTI_HOLIDAYS = {_BIRTHDAY, "new_year"}  # confetti falls behind these
 
 _UNIT_ORDER: list[str] = ["years", "days", "hours", "minutes", "seconds"]
 _UNIT_SECONDS: dict[str, int] = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
@@ -328,6 +329,7 @@ class CountdownApp(DisplayApp):
         holiday_id = str(self.config.get("holiday") or "none")
 
         if holiday_id != "none":
+            self._confetti = holiday_id in _CONFETTI_HOLIDAYS
             if holiday_id == _BIRTHDAY:
                 self._resolve_birthday(datetime.now(tz))
             else:
@@ -359,7 +361,6 @@ class CountdownApp(DisplayApp):
     def _resolve_birthday(self, now: datetime) -> None:
         name = str(self.config.get("birthday_name") or "").strip()
         self._event_name = f"{name}'s Birthday" if name else holiday_name(_BIRTHDAY)
-        self._confetti = True
         self._greeting = ["Happy", "Birthday", f"{name}!"] if name else ["Happy", "Birthday!"]
         try:
             born = date.fromisoformat(str(self.config.get("birthday_date") or "").strip())
@@ -399,7 +400,7 @@ class CountdownApp(DisplayApp):
             if self._greeting:
                 self._draw_greeting(text_color, countdown_color, now.timestamp())
             else:
-                self._draw_arrived(text_color)
+                self._draw_arrived(text_color, now.timestamp())
             return
 
         raw_units = self.config.get("units", ["days", "hours", "minutes"])
@@ -518,7 +519,7 @@ class CountdownApp(DisplayApp):
             y += li.height + gap
         blit(self.canvas, img)
 
-    def _draw_arrived(self, text_color: tuple[int, int, int]) -> None:
+    def _draw_arrived(self, text_color: tuple[int, int, int], t: float) -> None:
         w, h = self.canvas.width, self.canvas.height
         max_w = max(6, w - 4)
         min_size = 8
@@ -529,10 +530,10 @@ class CountdownApp(DisplayApp):
 
         size = _fit_size(msg, min(16, h // 2), max_w, min_size=min_size)
         msg_img = render_text(_clip_text(msg, size, max_w), text_color, size)
-        img = Image.new("RGB", (w, h))
+        img = self._background(t)
         x = (w - msg_img.width) // 2
         y = (h - msg_img.height) // 2
-        img.paste(msg_img, (max(0, x), max(0, y)))
+        self._paste_text(img, msg_img, max(0, x), max(0, y))
         blit(self.canvas, img)
 
     def _draw_message(self, msg: str) -> None:
