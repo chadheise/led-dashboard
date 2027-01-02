@@ -11,7 +11,7 @@ from PIL import Image, ImageFilter
 
 from canvas.base import Canvas
 from app_base import DisplayApp
-from apps.countdown.confetti import draw_confetti
+from apps.countdown.backgrounds import BACKGROUNDS
 from grid import SizeConstraints
 from libraries.canvas_utils.library import blit, parse_color
 from libraries.text_renderer.library import render_text, can_fit_text, draw_status_message
@@ -35,7 +35,15 @@ _HOLIDAY_LABELS.update({h["id"]: h["name"] for h in _HOLIDAY_OPTIONS})
 _ICON_HOLIDAYS: list[dict[str, Any]] = [h for h in _HOLIDAY_OPTIONS if h.get("icons")]
 
 _BIRTHDAY = "birthday"  # catalog entry whose date comes from the user
-_CONFETTI_HOLIDAYS = {_BIRTHDAY, "new_year"}  # confetti falls behind these
+
+# Full-screen background animations offered per holiday; the first is the default.
+_HOLIDAY_BACKGROUNDS: dict[str, list[str]] = {
+    _BIRTHDAY: ["confetti", "fireworks"],
+    "new_year": ["confetti", "fireworks"],
+    "independence_day": ["fireworks", "waving_flag"],
+    "halloween": ["ghosts_witches"],
+    "christmas": ["snow", "stars"],
+}
 
 _UNIT_ORDER: list[str] = ["years", "days", "hours", "minutes", "seconds"]
 _UNIT_SECONDS: dict[str, int] = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
@@ -46,8 +54,8 @@ _ROTATE = "rotate"  # graphic choice that cycles through all of a holiday's icon
 _DEFAULT_ROTATE_SECONDS = 6.0
 
 
-def _icon_field_properties() -> dict[str, Any]:
-    """One `<holiday_id>_icon` enum field per holiday that has selectable graphics.
+def _holiday_field_properties() -> dict[str, Any]:
+    """`<holiday_id>_icon` and `_background` enum fields for holidays that have them.
 
     Each is shown only when that holiday is selected (`x-show-if`) — sidesteps
     the lack of cascading/dependent enums in AppForm with one small field per
@@ -67,6 +75,16 @@ def _icon_field_properties() -> dict[str, Any]:
             "x-show-if": {"field": "holiday", "equals": entry["id"]},
             "default": icons[0]["id"],
         }
+        backgrounds = _HOLIDAY_BACKGROUNDS.get(entry["id"])
+        if backgrounds:
+            fields[f"{entry['id']}_background"] = {
+                "type": "string",
+                "title": "Background animation",
+                "enum": [*backgrounds, "none"],
+                "x-enum-labels": {**{b: BACKGROUNDS[b][0] for b in backgrounds}, "none": "None"},
+                "x-show-if": {"field": "holiday", "equals": entry["id"]},
+                "default": backgrounds[0],
+            }
     return fields
 
 
@@ -201,7 +219,7 @@ class CountdownApp(DisplayApp):
                 "default": "",
                 "x-show-if": {"field": "holiday", "equals": _BIRTHDAY},
             },
-            **_icon_field_properties(),
+            **_holiday_field_properties(),
             "graphic_seconds": {
                 "type": "number",
                 "title": "Seconds per graphic",
@@ -259,7 +277,7 @@ class CountdownApp(DisplayApp):
         self._target_dt: datetime | None = None
         self._icon_id: str | None = None
         self._rotation: list[str] = []  # icon ids to cycle through; empty = just _icon_id
-        self._confetti: bool = False  # confetti falling behind everything
+        self._background: str | None = None  # BACKGROUNDS id drawn behind everything
         self._greeting: list[str] = []  # shown with the graphic on the day itself
         self._resolved: bool = False
         self._fetched_once: bool = False
@@ -316,7 +334,7 @@ class CountdownApp(DisplayApp):
         self._fetched_once = True
         self._rotation = []
         self._greeting = []
-        self._confetti = False
+        self._background = None
 
         if self.config.get("debug", False):
             self._event_name = "Sample Event"
@@ -329,7 +347,7 @@ class CountdownApp(DisplayApp):
         holiday_id = str(self.config.get("holiday") or "none")
 
         if holiday_id != "none":
-            self._confetti = holiday_id in _CONFETTI_HOLIDAYS
+            self._background = self._chosen_background(holiday_id)
             if holiday_id == _BIRTHDAY:
                 self._resolve_birthday(datetime.now(tz))
             else:
@@ -357,6 +375,15 @@ class CountdownApp(DisplayApp):
         except ValueError:
             self._target_dt = None
             self._resolved = False
+
+    def _chosen_background(self, holiday_id: str) -> str | None:
+        options = _HOLIDAY_BACKGROUNDS.get(holiday_id)
+        if not options:
+            return None
+        chosen = self.config.get(f"{holiday_id}_background")
+        if chosen == "none":
+            return None
+        return chosen if chosen in options else options[0]
 
     def _resolve_birthday(self, now: datetime) -> None:
         name = str(self.config.get("birthday_name") or "").strip()
@@ -420,7 +447,7 @@ class CountdownApp(DisplayApp):
     ) -> None:
         w, h = self.canvas.width, self.canvas.height
         pad = 2
-        img = self._background(t)
+        img = self._new_frame(t)
 
         text_x = self._paste_icon(img, pad, t)
         avail_w = max(8, w - text_x - pad)
@@ -457,15 +484,15 @@ class CountdownApp(DisplayApp):
 
         blit(self.canvas, img)
 
-    def _background(self, t: float) -> Image.Image:
+    def _new_frame(self, t: float) -> Image.Image:
         img = Image.new("RGB", (self.canvas.width, self.canvas.height))
-        if self._confetti:
-            draw_confetti(img, t)
+        if self._background:
+            BACKGROUNDS[self._background][1](img, t)
         return img
 
     def _paste_text(self, img: Image.Image, text: Image.Image, x: int, y: int) -> None:
-        """Paste rendered text, outlined in black where confetti shows behind it."""
-        if not self._confetti:
+        """Paste rendered text, outlined in black when there is a background behind it."""
+        if not self._background:
             img.paste(text, (x, y))
             return
         glyphs = Image.new("L", (text.width + 2, text.height + 2))
@@ -492,7 +519,7 @@ class CountdownApp(DisplayApp):
         """The birthday itself: the graphic plus "Happy Birthday <name>!"."""
         w, h = self.canvas.width, self.canvas.height
         pad, gap = 2, 2
-        img = self._background(t)
+        img = self._new_frame(t)
         text_x = self._paste_icon(img, pad, t)
         avail_w = max(8, w - text_x - pad)
 
@@ -530,7 +557,7 @@ class CountdownApp(DisplayApp):
 
         size = _fit_size(msg, min(16, h // 2), max_w, min_size=min_size)
         msg_img = render_text(_clip_text(msg, size, max_w), text_color, size)
-        img = self._background(t)
+        img = self._new_frame(t)
         x = (w - msg_img.width) // 2
         y = (h - msg_img.height) // 2
         self._paste_text(img, msg_img, max(0, x), max(0, y))
