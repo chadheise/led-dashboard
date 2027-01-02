@@ -439,6 +439,11 @@ export default function Settings() {
               App-level configuration and shared library settings — API keys and defaults used across all modules.
             </p>
 
+            <div style={sectionLabelStyle}>SYSTEM</div>
+            <div style={{ marginBottom: 24 }}>
+              <UpdateDevice />
+            </div>
+
             <div style={sectionLabelStyle}>DISPLAY</div>
             <div style={{ marginBottom: 24 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: F.size.sm, color: C.textMuted, fontFamily: F.family }}>
@@ -462,9 +467,6 @@ export default function Settings() {
 
             <div style={{ ...sectionLabelStyle, marginTop: 24 }}>LIBRARIES</div>
             {cardGrid(libraries, (id) => navigate(`/settings/library/${id}`))}
-
-            <div style={{ ...sectionLabelStyle, marginTop: 24 }}>SYSTEM</div>
-            <UpdateDevice />
           </>
         )}
 

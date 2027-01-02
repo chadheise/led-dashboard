@@ -14,6 +14,7 @@ import logging
 import os
 import pwd
 import signal
+import subprocess
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -34,16 +35,31 @@ _REBOOT_TIMEOUT = 30.0
 _REBOOT_DELAY = 3.0
 
 
-def _pull_command(repo_dir: Path) -> list[str]:
-    """The pull command, run as the checkout's owner when the engine is root.
+def _as_owner(repo_dir: Path, cmd: list[str]) -> list[str]:
+    """Make git command `cmd` run as the checkout's owner if the engine is root.
 
     The engine runs as root for GPIO access, but the SSH key and known_hosts
-    belong to the owner, and root-owned objects in .git would break later pulls.
+    belong to the owner, root-owned objects in .git would break later pulls, and
+    git refuses to read a repo owned by someone else.
     """
     owner_uid = repo_dir.stat().st_uid
     if os.geteuid() == 0 and owner_uid != 0:
-        return ["sudo", "-n", "-u", pwd.getpwuid(owner_uid).pw_name, *_PULL_CMD]
-    return list(_PULL_CMD)
+        return ["sudo", "-n", "-u", pwd.getpwuid(owner_uid).pw_name, *cmd]
+    return cmd
+
+
+def _read_commit(repo_dir: Path) -> dict[str, str] | None:
+    """Short hash and ISO commit time of the checkout, or None if unreadable."""
+    cmd = _as_owner(repo_dir, ["git", "log", "-1", "--format=%h %cI"])
+    try:
+        out = subprocess.run(
+            cmd, cwd=repo_dir, check=True, capture_output=True, text=True, timeout=10
+        ).stdout
+        commit_hash, time = out.split()
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.warning("Could not read the current commit: %s", exc)
+        return None
+    return {"hash": commit_hash, "time": time}
 
 
 async def _run(cmd: list[str], cwd: Path, timeout: float) -> None:
@@ -77,6 +93,8 @@ class SystemUpdater:
         # New for every engine process: the UI knows the device is back when the
         # id it sees differs from the one it triggered the update on.
         self._instance_id = uuid4().hex
+        # Read once at startup: a later pull moves the checkout, not this process.
+        self._commit = _read_commit(repo_dir)
         self._state = "idle"  # idle | updating | rebooting
         self._error: str | None = None
         self._task: asyncio.Task[None] | None = None
@@ -90,6 +108,7 @@ class SystemUpdater:
         return {
             "available": self.available,
             "instance_id": self._instance_id,
+            "commit": self._commit,
             "state": self._state,
             "error": self._error,
         }
@@ -105,7 +124,7 @@ class SystemUpdater:
     async def _update_and_reboot(self) -> None:
         step = "Update"
         try:
-            await _run(_pull_command(self._repo_dir), self._repo_dir, _PULL_TIMEOUT)
+            await _run(_as_owner(self._repo_dir, _PULL_CMD), self._repo_dir, _PULL_TIMEOUT)
             step = "Reboot"
             self._state = "rebooting"
             await asyncio.sleep(_REBOOT_DELAY)

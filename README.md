@@ -247,7 +247,7 @@ Persists application state to `data/state.json` using atomic write (write to `.t
 | `PUT/DELETE /api/playlists/{id}`       | Update or delete a playlist                          |
 | `POST /api/playlists/{id}/activate`    | Set a playlist as active                             |
 | `GET /api/status`                      | Current scene index, paused state, scene count       |
-| `GET /api/system/status`               | Update/reboot availability, progress, and last error |
+| `GET /api/system/status`               | Running commit, update progress, and last error       |
 | `POST /api/system/update`              | Pull latest code and reboot (hardware mode only)     |
 | `POST /api/control`                    | Pause, resume, prev, next                            |
 | `GET/PUT /api/settings/apps/{id}`      | Per-app global config                                |

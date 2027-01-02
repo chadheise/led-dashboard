@@ -109,4 +109,18 @@ def test_root_engine_pulls_as_checkout_owner(monkeypatch) -> None:
     monkeypatch.setattr(
         system_update.pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name=f"user{uid}")
     )
-    assert system_update._pull_command(repo)[:4] == ["sudo", "-n", "-u", "user1234"]
+    assert system_update._as_owner(repo, ["git", "pull"]) == [
+        "sudo", "-n", "-u", "user1234", "git", "pull",
+    ]
+
+
+def test_reports_commit_the_engine_started_on(repos, reboot_marker) -> None:
+    _, device = repos
+    started_on = _git(device, "log", "-1", "--format=%h %cI").split()
+    status = _update(SystemUpdater(device))
+    assert [status["commit"]["hash"], status["commit"]["time"]] == started_on
+    assert _git(device, "log", "-1", "--format=%h") != started_on[0]
+
+
+def test_commit_is_none_outside_a_git_checkout(tmp_path) -> None:
+    assert SystemUpdater(tmp_path).status()["commit"] is None

@@ -4,6 +4,7 @@ import { C, F, btn } from "../theme";
 interface SystemStatus {
   available: boolean;
   instance_id: string;
+  commit: { hash: string; time: string } | null;
   state: "idle" | "updating" | "rebooting";
   error: string | null;
 }
@@ -78,6 +79,15 @@ export default function UpdateDevice() {
 
   return (
     <div style={{ fontFamily: F.family, fontSize: F.size.sm, color: C.textMuted, lineHeight: 1.6 }}>
+      {status?.commit && (
+        <p style={{ margin: "0 0 4px" }}>
+          Last update:{" "}
+          <span style={{ color: C.textSecondary }}>
+            {new Date(status.commit.time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+            {" "}({status.commit.hash})
+          </span>
+        </p>
+      )}
       <p role="status" style={{ margin: "0 0 10px" }}>{message}</p>
       {confirming ? (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
