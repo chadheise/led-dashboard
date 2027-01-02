@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import calendar
 import logging
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, ClassVar
@@ -51,6 +53,12 @@ _HOLIDAY_BACKGROUNDS: dict[str, list[str]] = {
     "christmas": ["snow", "stars"],
 }
 
+_DEFAULT_POST_DURATION: dict[str, int] = {"days": 1}
+# Units of the duration settings, with a cap that keeps date arithmetic in range.
+_DURATION_LIMITS: dict[str, int] = {
+    "years": 100, "months": 1200, "days": 36500, "hours": 876_000, "minutes": 52_560_000, "seconds": 3_153_600_000,
+}
+
 _UNIT_ORDER: list[str] = ["years", "days", "hours", "minutes", "seconds"]
 _UNIT_SECONDS: dict[str, int] = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
 _UNIT_SUFFIX: dict[str, str] = {"years": "y", "days": "d", "hours": "h", "minutes": "m", "seconds": "s"}
@@ -95,6 +103,30 @@ def _holiday_field_properties() -> dict[str, Any]:
                 "default": backgrounds[0],
             }
     return fields
+
+
+def _parse_duration(raw: Any, default: dict[str, int]) -> dict[str, int]:
+    """A duration setting, e.g. {"days": 30}, with bad or missing units as 0."""
+    source = raw if isinstance(raw, dict) else default
+    duration = {}
+    for unit, limit in _DURATION_LIMITS.items():
+        try:
+            duration[unit] = max(0, min(limit, int(source.get(unit) or 0)))
+        except (TypeError, ValueError, OverflowError):
+            duration[unit] = 0
+    return duration
+
+
+def _shift(when: datetime, duration: dict[str, int], sign: int) -> datetime:
+    """`when` moved by `duration`, later (sign=1) or earlier (sign=-1).
+
+    Years and months follow the calendar; a month without the day uses its last one.
+    """
+    months = when.year * 12 + when.month - 1 + sign * (12 * duration["years"] + duration["months"])
+    year, month = divmod(months, 12)
+    day = min(when.day, calendar.monthrange(year, month + 1)[1])
+    rest = timedelta(**{unit: duration[unit] for unit in ("days", "hours", "minutes", "seconds")})
+    return when.replace(year=year, month=month + 1, day=day) + sign * rest
 
 
 def _clip_text(text: str, size: int, max_w: int) -> str:
@@ -188,6 +220,7 @@ class CountdownApp(DisplayApp):
     )
     icon: ClassVar[str] = (Path(__file__).parent / "icon.svg").read_text()
     libraries: ClassVar[list[str]] = ["holidays", "location"]
+    hides_itself: ClassVar[bool] = True  # see should_display
     size_constraints: ClassVar[SizeConstraints] = SizeConstraints(min_width=64, min_height=32)
     global_config_schema: ClassVar[dict[str, Any]] = {}
     config_schema: ClassVar[dict[str, Any]] = {
@@ -248,6 +281,29 @@ class CountdownApp(DisplayApp):
                 },
                 "default": ["days", "hours", "minutes"],
             },
+            "minimum_countdown": {
+                "type": "object",
+                "title": "Minimum countdown",
+                "description": (
+                    "Only show this module once the event is at most this far away. "
+                    "Leave everything at 0 to always show it."
+                ),
+                "x-input-type": "duration",
+                "x-duration-units": list(_DURATION_LIMITS),
+                "default": {},
+            },
+            "post_duration": {
+                "type": "object",
+                "title": "Keep showing after the event for",
+                "description": (
+                    "Counted from the moment the event starts (midnight for holidays and birthdays). "
+                    "After that a holiday or birthday counts down to its next occurrence, "
+                    "and a custom event is no longer shown."
+                ),
+                "x-input-type": "duration",
+                "x-duration-units": list(_DURATION_LIMITS),
+                "default": _DEFAULT_POST_DURATION,
+            },
             "text_color": {
                 "type": "string",
                 "title": "Text color",
@@ -284,6 +340,8 @@ class CountdownApp(DisplayApp):
         super().__init__(config, canvas, global_config, library_configs)
         self._event_name: str = ""
         self._target_dt: datetime | None = None
+        # For yearly events: the first occurrence on or after a given day.
+        self._next_from: Callable[[datetime], datetime | None] | None = None
         self._icon_id: str | None = None
         self._rotation: list[str] = []  # icon ids to cycle through; empty = just _icon_id
         self._background: str | None = None  # BACKGROUNDS id drawn behind everything
@@ -344,6 +402,7 @@ class CountdownApp(DisplayApp):
         self._rotation = []
         self._greeting = []
         self._background = None
+        self._next_from = None
 
         if self.config.get("debug", False):
             self._event_name = "Sample Event"
@@ -361,7 +420,8 @@ class CountdownApp(DisplayApp):
                 self._resolve_birthday(datetime.now(tz))
             else:
                 self._event_name = holiday_name(holiday_id)
-                self._target_dt = next_occurrence(holiday_id, datetime.now(tz))
+                self._next_from = lambda day: next_occurrence(holiday_id, day)
+                self._target_dt = self._current_occurrence(datetime.now(tz))
             self._resolved = self._target_dt is not None
 
             icons = holiday_icons(holiday_id)
@@ -400,9 +460,51 @@ class CountdownApp(DisplayApp):
         self._greeting = ["Happy", "Birthday", f"{name}!"] if name else ["Happy", "Birthday!"]
         try:
             born = date.fromisoformat(str(self.config.get("birthday_date") or "").strip())
-            self._target_dt = next_anniversary(born, now)
         except ValueError:
             self._target_dt = None
+            return
+        self._next_from = lambda day: next_anniversary(born, day)
+        self._target_dt = self._current_occurrence(now)
+
+    # ── When to show ─────────────────────────────────────────────────────────────
+
+    def _shown_until(self, target: datetime) -> datetime:
+        return _shift(target, _parse_duration(self.config.get("post_duration"), _DEFAULT_POST_DURATION), 1)
+
+    def _current_occurrence(self, now: datetime) -> datetime | None:
+        """A yearly event's last occurrence while that is still to be shown, else its next."""
+        assert self._next_from is not None
+        post = _parse_duration(self.config.get("post_duration"), _DEFAULT_POST_DURATION)
+        target = self._next_from(_shift(now, post, -1))
+        while target is not None and self._shown_until(target) <= now:
+            target = self._next_from(target + timedelta(days=1))
+        # A date table with gaps may only reach the next occurrence from today.
+        return target if target is not None else self._next_from(now)
+
+    def _move_on(self) -> None:
+        """Once a yearly event's post duration is over, count down to the next one."""
+        if self._next_from is None or self._target_dt is None:
+            return
+        now = datetime.now(self._target_dt.tzinfo)
+        if now >= self._shown_until(self._target_dt):
+            self._target_dt = self._current_occurrence(now)
+            self._resolved = self._target_dt is not None
+
+    async def should_display(self) -> bool:
+        """Only from the minimum countdown before the event to the post duration after it.
+
+        Previews while editing ignore this, so the module can still be seen.
+        """
+        if not self._fetched_once:
+            await self.fetch_data()  # local and quick
+        self._move_on()
+        if self._target_dt is None or self.config.get("debug", False):
+            return True
+        now = datetime.now(self._target_dt.tzinfo)
+        if now >= self._target_dt:
+            return now < self._shown_until(self._target_dt)
+        minimum = _parse_duration(self.config.get("minimum_countdown"), {})
+        return not any(minimum.values()) or now >= _shift(self._target_dt, minimum, -1)
 
     def _current_icon(self, t: float) -> tuple[str | None, float]:
         """The icon to draw at epoch time `t`, and the time into its animation."""
@@ -421,6 +523,7 @@ class CountdownApp(DisplayApp):
         if not self._fetched_once:
             self._draw_message("Loading...")
             return
+        self._move_on()
         if not self._resolved or self._target_dt is None:
             self._draw_message("Set event in Settings")
             return

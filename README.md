@@ -209,7 +209,7 @@ Abstract base class for all display apps. Subclasses declare class-level metadat
 - `fetch_data()` — called on `refresh_interval` (default 60 s); pull external data and cache it on `self`.
 - `render_frame()` — called every frame; draw the current cached data onto `self.canvas`.
 
-Optional lifecycle hooks: `on_activate()` / `on_deactivate()` (called when the playlist switches to/from this app).
+Optional lifecycle hooks: `on_activate()` / `on_deactivate()` (called when the playlist switches to/from this app). `should_display()` says whether there is anything worth showing: playlist entries with AUTO-HIDE on skip the app while it is false, and apps with `hides_itself = True` (the Countdown, outside its display window) are always skipped, or blank if nothing else can be shown.
 
 ### `scene_manager.py` — SceneManager
 

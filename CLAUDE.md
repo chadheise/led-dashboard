@@ -150,6 +150,9 @@ for adding snapshot coverage to a new app and for the logo-fixture system.
 
 1. Create `engine/apps/<name>/app.py` with a `DisplayApp` subclass (set `id`,
    `name`, `config_schema`; implement async `fetch_data()` + `render_frame()`).
+   To be skipped when there is nothing to show, override `should_display()`; it
+   applies to playlist entries with AUTO-HIDE on, or always if the app sets
+   `hides_itself = True` (see countdown). Edit previews ignore it.
 2. Add `engine/apps/<name>/icon.svg` with the app's SVG icon.
 3. Register it in `engine/apps/__init__.py` (`APP_REGISTRY`).
 4. Add a snapshot fixture suite per `engine/tests/README.md` ("Adding snapshot

@@ -5,6 +5,7 @@ type DurationValue = Record<string, number>
 
 interface Props {
   title: string
+  description?: string
   value: unknown
   allowedUnits: string[]
   onChange: (v: DurationValue) => void
@@ -47,7 +48,7 @@ function parseValue(value: unknown, units: string[]): DurationValue {
   return result
 }
 
-export default function DurationInput({ title, value, allowedUnits, onChange }: Props) {
+export default function DurationInput({ title, description, value, allowedUnits, onChange }: Props) {
   const units = allowedUnits.length > 0 ? allowedUnits : ALL_UNITS
   const parsed = parseValue(value, units)
 
@@ -60,6 +61,7 @@ export default function DurationInput({ title, value, allowedUnits, onChange }: 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span style={{ ...labelStyle, display: 'block' }}>{title}</span>
+      {description && <span style={{ color: C.textDim, fontSize: F.size.xs }}>{description}</span>}
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         {units.map(unit => (
           <label
