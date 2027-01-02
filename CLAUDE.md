@@ -27,6 +27,8 @@ engine/              Python backend (FastAPI + async render loop)
   scene_manager.py     Playlist rotation + per-app fetch loops + render cadence
   connectivity.py      Background internet-reachability check; scene_manager shows
                        a "No wifi connection" overlay in place of apps while offline
+  system_update.py     Settings page's "Update & reboot": git pull, then OS reboot
+                       (start.sh does the rest at boot). Hardware mode only
   state.py             Persists modules/playlists/configs to data/state.json
   config.yaml          Display size, fps, server port, hardware/panel layout
   conftest.py          Pytest fixtures (snapshot_update flag) — visible to all tests

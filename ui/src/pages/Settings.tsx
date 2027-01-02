@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppForm from "../components/AppForm";
 import AppIcon from "../components/AppIcon";
+import UpdateDevice from "../components/UpdateDevice";
 import {
   C,
   F,
@@ -454,6 +455,11 @@ export default function Settings() {
                   style={{ accentColor: C.sage }}
                 />
               </label>
+            </div>
+
+            <div style={sectionLabelStyle}>SYSTEM</div>
+            <div style={{ marginBottom: 24 }}>
+              <UpdateDevice />
             </div>
 
             <div style={sectionLabelStyle}>APP TYPE</div>
