@@ -742,7 +742,7 @@ def snowman(p: float) -> str:
     head = _g(parts[1] + parts[6] + blink + hat, f"rotate({4 * _wave(p):.2f} 18 17)")
     body = _g(parts[0] + parts[5] + head + parts[4] + left + right, f"rotate({2.5 * _wave(p):.2f} 18 36)")
     ground = _ellipse(18, 37.5, 22, 3.6, "#FFFFFF")
-    return _svg(clips + _snow(p, 10, 8) + ground + body, "-3 -6 42 42")
+    return _svg(clips + ground + body, "-3 -6 42 42")
 
 
 # -- Birthday -----------------------------------------------------------------
