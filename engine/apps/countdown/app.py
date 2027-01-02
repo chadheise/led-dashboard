@@ -11,7 +11,7 @@ from PIL import Image, ImageFilter
 
 from canvas.base import Canvas
 from app_base import DisplayApp
-from apps.countdown.backgrounds import BACKGROUNDS
+from apps.countdown.backgrounds import BACKGROUNDS, BUSY_BACKGROUNDS
 from grid import SizeConstraints
 from libraries.canvas_utils.library import blit, parse_color
 from libraries.text_renderer.library import render_text, can_fit_text, draw_status_message
@@ -32,7 +32,6 @@ _HOLIDAY_OPTIONS: list[dict[str, Any]] = list_holidays()
 _HOLIDAY_ENUM: list[str] = ["none"] + [h["id"] for h in _HOLIDAY_OPTIONS]
 _HOLIDAY_LABELS: dict[str, str] = {"none": "None (custom event)"}
 _HOLIDAY_LABELS.update({h["id"]: h["name"] for h in _HOLIDAY_OPTIONS})
-_ICON_HOLIDAYS: list[dict[str, Any]] = [h for h in _HOLIDAY_OPTIONS if h.get("icons")]
 
 _BIRTHDAY = "birthday"  # catalog entry whose date comes from the user
 
@@ -40,8 +39,15 @@ _BIRTHDAY = "birthday"  # catalog entry whose date comes from the user
 _HOLIDAY_BACKGROUNDS: dict[str, list[str]] = {
     _BIRTHDAY: ["confetti", "fireworks"],
     "new_year": ["confetti", "fireworks"],
+    "valentines": ["hearts"],
+    "st_patricks": ["clovers"],
+    "easter": ["easter"],
+    "mardi_gras": ["mardi_gras_confetti"],
+    "memorial_day": ["waving_flag"],
     "independence_day": ["fireworks", "waving_flag"],
-    "halloween": ["halloween_mix", "ghosts", "witches", "bats"],
+    "bastille_day": ["waving_french_flag"],
+    "halloween": ["halloween_mix", "ghosts", "witches", "bats", "skulls"],
+    "day_of_the_dead": ["sugar_skulls", "skulls"],
     "christmas": ["snow", "stars"],
 }
 
@@ -49,6 +55,8 @@ _UNIT_ORDER: list[str] = ["years", "days", "hours", "minutes", "seconds"]
 _UNIT_SECONDS: dict[str, int] = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
 _UNIT_SUFFIX: dict[str, str] = {"years": "y", "days": "d", "hours": "h", "minutes": "m", "seconds": "s"}
 
+
+_TEXT_SHADE = 205  # how far (of 255) a busy background is dimmed behind the text
 
 _ROTATE = "rotate"  # graphic choice that cycles through all of a holiday's icons
 _DEFAULT_ROTATE_SECONDS = 6.0
@@ -62,19 +70,20 @@ def _holiday_field_properties() -> dict[str, Any]:
     holiday, generated straight from the curated dataset.
     """
     fields: dict[str, Any] = {}
-    for entry in _ICON_HOLIDAYS:
-        icons = entry["icons"]
-        fields[f"{entry['id']}_icon"] = {
-            "type": "string",
-            "title": f"{entry['name']} graphic",
-            "enum": [ic["id"] for ic in icons] + [_ROTATE],
-            "x-enum-labels": {
-                **{ic["id"]: ic["label"] for ic in icons},
-                _ROTATE: "Rotate through all",
-            },
-            "x-show-if": {"field": "holiday", "equals": entry["id"]},
-            "default": icons[0]["id"],
-        }
+    for entry in _HOLIDAY_OPTIONS:
+        icons = entry.get("icons")
+        if icons:
+            fields[f"{entry['id']}_icon"] = {
+                "type": "string",
+                "title": f"{entry['name']} graphic",
+                "enum": [ic["id"] for ic in icons] + [_ROTATE],
+                "x-enum-labels": {
+                    **{ic["id"]: ic["label"] for ic in icons},
+                    _ROTATE: "Rotate through all",
+                },
+                "x-show-if": {"field": "holiday", "equals": entry["id"]},
+                "default": icons[0]["id"],
+            }
         backgrounds = _HOLIDAY_BACKGROUNDS.get(entry["id"])
         if backgrounds:
             fields[f"{entry['id']}_background"] = {
@@ -174,7 +183,7 @@ class CountdownApp(DisplayApp):
     name: ClassVar[str] = "Countdown"
     description: ClassVar[str] = (
         "A live countdown to a holiday, a birthday or a custom event — pick from a curated "
-        "world-holiday catalog (with selectable graphics for popular ones) or "
+        "world-holiday catalog (each with its own animated graphics) or "
         "set your own name, date, and colors"
     )
     icon: ClassVar[str] = (Path(__file__).parent / "icon.svg").read_text()
@@ -478,9 +487,11 @@ class CountdownApp(DisplayApp):
 
         total_h = sum(li.height for li in lines) + (len(lines) - 1) * 2
         y = max(0, (h - total_h) // 2)
+        placed = []
         for li in lines:
-            self._paste_text(img, li, text_x + (avail_w - li.width) // 2, y)
+            placed.append((li, text_x + (avail_w - li.width) // 2, y))
             y += li.height + 2
+        self._paste_text(img, placed)
 
         blit(self.canvas, img)
 
@@ -490,15 +501,25 @@ class CountdownApp(DisplayApp):
             BACKGROUNDS[self._background][1](img, t)
         return img
 
-    def _paste_text(self, img: Image.Image, text: Image.Image, x: int, y: int) -> None:
-        """Paste rendered text, outlined in black when there is a background behind it."""
-        if not self._background:
-            img.paste(text, (x, y))
-            return
-        glyphs = Image.new("L", (text.width + 2, text.height + 2))
-        glyphs.paste(text.convert("L").point(lambda v: 255 if v else 0), (1, 1))
-        img.paste((0, 0, 0), (x - 1, y - 1), glyphs.filter(ImageFilter.MaxFilter(3)))
-        img.paste(text, (x, y), glyphs.crop((1, 1, text.width + 1, text.height + 1)))
+    def _paste_text(self, img: Image.Image, lines: list[tuple[Image.Image, int, int]]) -> None:
+        """Paste lines of rendered text, each given with its x and y.
+
+        Over a background they are outlined in black, and a busy background is
+        also dimmed around them: it would show between the strokes otherwise.
+        """
+        if self._background in BUSY_BACKGROUNDS:
+            shade = Image.new("L", img.size)
+            for text, x, y in lines:
+                shade.paste(_TEXT_SHADE, (x - 3, y - 3, x + text.width + 3, y + text.height + 3))
+            img.paste((0, 0, 0), (0, 0), shade.filter(ImageFilter.BoxBlur(2)))
+        for text, x, y in lines:
+            if not self._background:
+                img.paste(text, (x, y))
+                continue
+            glyphs = Image.new("L", (text.width + 2, text.height + 2))
+            glyphs.paste(text.convert("L").point(lambda v: 255 if v else 0), (1, 1))
+            img.paste((0, 0, 0), (x - 1, y - 1), glyphs.filter(ImageFilter.MaxFilter(3)))
+            img.paste(text, (x, y), glyphs.crop((1, 1, text.width + 1, text.height + 1)))
 
     def _paste_icon(self, img: Image.Image, pad: int, t: float) -> int:
         """Draw the current graphic at the left edge; returns where text may start."""
@@ -541,9 +562,11 @@ class CountdownApp(DisplayApp):
             for i, line in enumerate(lines)
         ]
         y = max(0, (h - sum(li.height for li in imgs) - gap * (len(imgs) - 1)) // 2)
+        placed = []
         for li in imgs:
-            self._paste_text(img, li, text_x + (avail_w - li.width) // 2, y)
+            placed.append((li, text_x + (avail_w - li.width) // 2, y))
             y += li.height + gap
+        self._paste_text(img, placed)
         blit(self.canvas, img)
 
     def _draw_arrived(self, text_color: tuple[int, int, int], t: float) -> None:
@@ -560,7 +583,7 @@ class CountdownApp(DisplayApp):
         img = self._new_frame(t)
         x = (w - msg_img.width) // 2
         y = (h - msg_img.height) // 2
-        self._paste_text(img, msg_img, max(0, x), max(0, y))
+        self._paste_text(img, [(msg_img, max(0, x), max(0, y))])
         blit(self.canvas, img)
 
     def _draw_message(self, msg: str) -> None:

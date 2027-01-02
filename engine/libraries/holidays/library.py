@@ -198,7 +198,7 @@ class HolidaysLibrary(Library):
     description: ClassVar[str] = (
         "A curated catalog of common world holidays — closed-form date rules "
         "for fixed and floating observances, a precomputed table for "
-        "lunar/lunisolar ones, and colorful Twemoji icons for popular days"
+        "lunar/lunisolar ones, and colorful animated icons"
     )
     icon: ClassVar[str] = (Path(__file__).parent / "icon.svg").read_text()
     global_config_schema: ClassVar[dict[str, Any]] = {}

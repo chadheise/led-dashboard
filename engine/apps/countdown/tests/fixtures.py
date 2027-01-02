@@ -16,6 +16,12 @@ _JULY4 = datetime(2026, 7, 4, 0, 0, tzinfo=timezone.utc)
 _NEW_YEAR = datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
 _CHRISTMAS = datetime(2026, 12, 25, 0, 0, tzinfo=timezone.utc)
 _HALLOWEEN = datetime(2026, 10, 31, 0, 0, tzinfo=timezone.utc)
+_VALENTINES = datetime(2027, 2, 14, 0, 0, tzinfo=timezone.utc)
+_ST_PATRICKS = datetime(2027, 3, 17, 0, 0, tzinfo=timezone.utc)
+_EASTER = datetime(2027, 3, 28, 0, 0, tzinfo=timezone.utc)
+_MARDI_GRAS = datetime(2027, 2, 9, 0, 0, tzinfo=timezone.utc)
+_BASTILLE = datetime(2026, 7, 14, 0, 0, tzinfo=timezone.utc)
+_DAY_OF_THE_DEAD = datetime(2026, 11, 2, 0, 0, tzinfo=timezone.utc)
 _PAST = datetime(2026, 6, 1, 0, 0, tzinfo=timezone.utc)
 
 assert _PAST < FIXED_NOW < _JULY4  # fixture sanity
@@ -79,6 +85,13 @@ def _fixtures() -> dict[str, dict[str, Any]]:
                 ("bats", "Halloween", _HALLOWEEN, "ghost_animated"),
                 ("snow", "Christmas", _CHRISTMAS, "tree_animated"),
                 ("stars", "Christmas", _CHRISTMAS, "santa_sleigh_animated"),
+                ("hearts", "Valentine's Day", _VALENTINES, "heart_animated"),
+                ("clovers", "St. Patrick's Day", _ST_PATRICKS, "shamrock_animated"),
+                ("easter", "Easter", _EASTER, "egg_animated"),
+                ("mardi_gras_confetti", "Mardi Gras", _MARDI_GRAS, "carnival_mask_animated"),
+                ("waving_french_flag", "Bastille Day", _BASTILLE, "eiffel_tower_animated"),
+                ("sugar_skulls", "Day of the Dead", _DAY_OF_THE_DEAD, "sugar_skull_animated"),
+                ("skulls", "Halloween", _HALLOWEEN, "pumpkin_animated"),
             )
         },
         "hours_minutes_seconds": {
