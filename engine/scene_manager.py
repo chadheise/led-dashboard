@@ -278,10 +278,9 @@ class SceneManager:
         return [app for scene in self._scenes for app, _ in scene]
 
     async def _start_tasks(self) -> None:
-        for app, _ in self._current_scene():
-            await app.on_activate()
+        current = [app for app, _ in self._current_scene()]
         for app in self._all_apps():
-            task = asyncio.create_task(self._fetch_loop(app))
+            task = asyncio.create_task(self._run_app(app, activate=app in current))
             self._fetch_tasks.append(task)
 
     async def _stop_tasks(self) -> None:
@@ -292,6 +291,21 @@ class SceneManager:
         self._fetch_tasks.clear()
         for app, _ in self._current_scene():
             await app.on_deactivate()
+
+    async def _run_app(self, app: DisplayApp, activate: bool) -> None:
+        """Activate `app` if it is on screen, then keep its data fresh.
+
+        Activation happens here rather than in set_playlist() because several
+        apps fetch over the network in on_activate(). Awaiting that would hold
+        the reload lock, and the API request that switched the display, for as
+        long as the network takes.
+        """
+        if activate:
+            try:
+                await app.on_activate()
+            except Exception as exc:
+                logger.warning("on_activate error in %s: %s", app.id, exc)
+        await self._fetch_loop(app)
 
     async def _fetch_loop(self, app: DisplayApp) -> None:
         while True:
