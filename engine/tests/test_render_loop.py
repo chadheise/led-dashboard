@@ -97,3 +97,21 @@ async def test_loop_does_not_drift_behind_wall_clock() -> None:
     # loaded machine but catch a loop that has stopped rendering entirely.
     assert scene_manager.frames >= 3
     assert elapsed < 1.0
+
+
+@pytest.mark.asyncio
+async def test_overrunning_frames_leave_time_for_multi_step_work() -> None:
+    """An API request takes many event-loop steps; it must not need a frame each."""
+
+    class _Blocking(_CountingSceneManager):
+        async def render_frame(self) -> None:
+            self.frames += 1
+            time.sleep(0.03)  # CPU work, or the matrix driver holding the GIL
+
+    scene_manager = _Blocking()
+    task = asyncio.create_task(_render_loop(scene_manager, 100))  # type: ignore[arg-type]
+    await asyncio.sleep(0)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    task.cancel()
+    assert scene_manager.frames <= 5
