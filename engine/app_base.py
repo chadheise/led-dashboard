@@ -16,6 +16,9 @@ class DisplayApp(ABC):
     global_config_schema: ClassVar[dict[str, Any]] = {}  # app-level params (API keys, defaults)
     libraries: ClassVar[list[str]] = []  # library IDs this app depends on
     size_constraints: ClassVar[SizeConstraints] = SizeConstraints()  # no constraints by default
+    # True: the live display always honors should_display(), skipping or blanking
+    # the app while it is False. Otherwise only playlist entries set to AUTO-HIDE do.
+    hides_itself: ClassVar[bool] = False
 
     def __init__(
         self,

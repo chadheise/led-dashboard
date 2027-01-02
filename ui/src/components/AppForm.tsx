@@ -449,6 +449,7 @@ export default function AppForm({ schema, value, onChange }: Props) {
             <DurationInput
               key={key}
               title={title}
+              description={prop.description}
               value={v}
               allowedUnits={allowedUnits}
               onChange={dur => onChange({ ...value, [key]: dur })}

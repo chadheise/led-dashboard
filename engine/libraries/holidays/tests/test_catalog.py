@@ -29,6 +29,10 @@ def test_every_icon_is_animated(holiday_id: str, icon_id: str) -> None:
     assert len(_icon_frames(icon_id, 28)) > 1
 
 
+def test_every_holiday_has_an_icon() -> None:
+    assert [h["id"] for h in list_holidays() if not h.get("icons")] == []
+
+
 def test_time_advances_and_loops_animated_icon() -> None:
     n = len(_icon_frames("fireworks_animated", 28))
     first = holiday_icon_img("fireworks_animated", 28, t=0.0)

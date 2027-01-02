@@ -67,3 +67,16 @@ def test_other_countdowns_have_no_background(holiday: str) -> None:
     app.config = {"holiday": holiday}
     asyncio.run(app.fetch_data())
     assert app._background is None
+
+
+@pytest.mark.parametrize("holiday,expected", [
+    ("valentines", "hearts"),
+    ("st_patricks", "clovers"),
+    ("easter", "easter"),
+    ("mardi_gras", "mardi_gras_confetti"),
+    ("memorial_day", "waving_flag"),
+    ("bastille_day", "waving_french_flag"),
+    ("day_of_the_dead", "sugar_skulls"),
+])
+def test_default_background(holiday: str, expected: str) -> None:
+    assert _app(holiday=holiday)._background == expected

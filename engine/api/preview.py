@@ -72,6 +72,42 @@ async def ws_preview_sizes(ws: WebSocket) -> None:
         _sizes_manager.disconnect(ws)
 
 
+async def _activate(app: DisplayApp) -> bool:
+    """Activate `app`; returns whether that already loaded its data.
+
+    Only some apps (e.g. sports) fetch when activated. The others need a fetch
+    of their own, or they would show "Loading..." for a whole refresh interval.
+    """
+    fetched = False
+    fetch_data = app.fetch_data
+
+    async def noting_fetch() -> None:
+        nonlocal fetched
+        fetched = True
+        await fetch_data()
+
+    app.fetch_data = noting_fetch  # type: ignore[method-assign]
+    try:
+        await app.on_activate()
+    except Exception as exc:
+        logger.debug("Preview on_activate error in %s: %s", app.id, exc)
+    finally:
+        del app.fetch_data  # back to the class's own method
+    return fetched
+
+
+async def _keep_fetched(app: DisplayApp, fetched: bool) -> None:
+    """Load the app's data unless it just was, then keep it fresh."""
+    while True:
+        if fetched:
+            await asyncio.sleep(app.refresh_interval)
+        fetched = True
+        try:
+            await app.fetch_data()
+        except Exception as exc:
+            logger.debug("Preview fetch_data error in %s: %s", app.id, exc)
+
+
 # ── Preview renderer ───────────────────────────────────────────────────────────
 
 
@@ -108,12 +144,10 @@ class PreviewManager:
         if cls is None:
             raise ValueError(f"Unknown plugin id: {app_id!r}")
         plugin = cls(config, self._canvas, global_config, library_configs)
-        # on_activate already calls fetch_data for apps that override it (e.g. SportsApp),
-        # so this covers the initial data load synchronously before rendering starts.
-        await plugin.on_activate()
+        fetched = await _activate(plugin)
+        # Fetching goes first, so apps with only local data never show "Loading...".
+        self._fetch_task = asyncio.create_task(_keep_fetched(plugin, fetched))
         self._render_task = asyncio.create_task(self._render_loop(plugin))
-        # Periodic re-fetch keeps preview data fresh while editing
-        self._fetch_task = asyncio.create_task(self._fetch_periodic(plugin))
 
     async def stop(self) -> None:
         for task in (self._render_task, self._fetch_task):
@@ -125,14 +159,6 @@ class PreviewManager:
                     pass
         self._render_task = None
         self._fetch_task = None
-
-    async def _fetch_periodic(self, plugin: DisplayApp) -> None:
-        while True:
-            await asyncio.sleep(plugin.refresh_interval)
-            try:
-                await plugin.fetch_data()
-            except Exception as exc:
-                logger.debug("Preview fetch_data error: %s", exc)
 
     async def _render_loop(self, plugin: DisplayApp) -> None:
         interval = 1.0 / self._fps
@@ -167,7 +193,7 @@ class SizesPreviewManager:
         self._fps = fps
         self._apps: list[DisplayApp] = []
         self._render_task: asyncio.Task[None] | None = None
-        self._fetch_task: asyncio.Task[None] | None = None
+        self._fetch_tasks: list[asyncio.Task[None]] = []
         self._live_task: asyncio.Task[None] | None = None
         self._paused: bool = False
         self._scene_changed: asyncio.Event = asyncio.Event()
@@ -234,15 +260,12 @@ class SizesPreviewManager:
             )
             for w, h in SIZES_PANEL_DIMS
         ]
-        await asyncio.gather(
-            *(app.on_activate() for app in self._apps),
-            return_exceptions=True,
-        )
+        fetched = await asyncio.gather(*(_activate(app) for app in self._apps))
+        self._fetch_tasks = [asyncio.create_task(_keep_fetched(app, f)) for app, f in zip(self._apps, fetched)]
         self._render_task = asyncio.create_task(self._render_loop())
-        self._fetch_task = asyncio.create_task(self._fetch_periodic())
 
     async def _stop_apps(self) -> None:
-        for task in (self._render_task, self._fetch_task):
+        for task in (self._render_task, *self._fetch_tasks):
             if task and not task.done():
                 task.cancel()
                 try:
@@ -250,7 +273,7 @@ class SizesPreviewManager:
                 except (asyncio.CancelledError, Exception):
                     pass
         self._render_task = None
-        self._fetch_task = None
+        self._fetch_tasks = []
         for app in self._apps:
             try:
                 await app.on_deactivate()
@@ -300,11 +323,3 @@ class SizesPreviewManager:
                         logger.debug("Sizes preview render error: %s", exc)
                     await app.canvas.render()
             await asyncio.sleep(interval)
-
-    async def _fetch_periodic(self) -> None:
-        while self._apps:
-            await asyncio.sleep(self._apps[0].refresh_interval)
-            await asyncio.gather(
-                *(app.fetch_data() for app in self._apps),
-                return_exceptions=True,
-            )

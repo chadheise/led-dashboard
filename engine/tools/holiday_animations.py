@@ -3,8 +3,9 @@
 Each animation is a function of loop position ``p`` (0 <= p < 1) returning a
 complete SVG document, so every loop closes seamlessly by construction. Most
 re-pose the parts of a committed Twemoji source; the ones whose parts can't move
-that way (fireworks, mirror ball, rainbow, flag, paper fan, sleigh, snowflakes,
-balloons) are drawn from scratch. ``bake_icons.py`` rasterizes the frames into
+that way, or that Twemoji lacks (fireworks, mirror ball, rainbow, flags, paper fan,
+sleigh, snowflakes, balloons, Lincoln, cross, carnival mask, maypole, poppy, Eiffel
+Tower, menorah) are drawn from scratch. ``bake_icons.py`` rasterizes the frames into
 horizontal sprite strips.
 """
 
@@ -422,7 +423,12 @@ def bunny(p: float) -> str:
 # -- Independence Day ---------------------------------------------------------
 
 
-def flag(p: float) -> str:
+# (u, v) -> point, and (u0, u1, v0, v1, color[, opacity]) -> shape
+_ClothAt = Callable[[float, float], tuple[float, float]]
+_ClothBand = Callable[..., str]
+
+
+def _rippling_flag(p: float, design: Callable[[_ClothAt, _ClothBand], list[str]]) -> str:
     left, width, top, height = 1.0, 34.0, 6.0, 24.0
 
     def at(u: float, v: float) -> tuple[float, float]:
@@ -434,19 +440,49 @@ def flag(p: float) -> str:
         us = [u0 + (u1 - u0) * k / n for k in range(n + 1)]
         return _poly([at(u, v0) for u in us] + [at(u, v1) for u in reversed(us)], color, opacity)
 
-    out = [band(0, 1, 0, 1, "#C8253A")]
-    out += [band(0, 1, i / 13, (i + 1) / 13, "#F2F2F2") for i in range(1, 13, 2)]
-    out.append(band(0, 0.46, 0, 7 / 13, "#3B4FA8"))
-    for row in range(4):
-        for col in range(4 if row % 2 == 0 else 3):
-            x, y = at(0.07 + 0.105 * col + (0.052 if row % 2 else 0), 0.075 + 0.128 * row)
-            out.append(_circle(x, y, 0.8, "#FFFFFF"))
+    out = design(at, band)
     # Light and shadow travel with the folds.
     n = 24
     for k in range(n):
         slope = math.cos(TAU * (1.25 * (k + 0.5) / n - p))
         out.append(band(k / n, (k + 1) / n, 0, 1, "#000000" if slope > 0 else "#FFFFFF", (0.38 if slope > 0 else 0.15) * abs(slope)))
     return _svg("".join(out))
+
+
+def flag(p: float) -> str:
+    def design(at: _ClothAt, band: _ClothBand) -> list[str]:
+        out = [band(0, 1, 0, 1, "#C8253A")]
+        out += [band(0, 1, i / 13, (i + 1) / 13, "#F2F2F2") for i in range(1, 13, 2)]
+        out.append(band(0, 0.46, 0, 7 / 13, "#3B4FA8"))
+        for row in range(4):
+            for col in range(4 if row % 2 == 0 else 3):
+                x, y = at(0.07 + 0.105 * col + (0.052 if row % 2 else 0), 0.075 + 0.128 * row)
+                out.append(_circle(x, y, 0.8, "#FFFFFF"))
+        return out
+
+    return _rippling_flag(p, design)
+
+
+def french_flag(p: float) -> str:
+    return _rippling_flag(p, lambda at, band: [
+        band(0, 1 / 3, 0, 1, "#2148C0"), band(1 / 3, 2 / 3, 0, 1, "#F2F2F2"), band(2 / 3, 1, 0, 1, "#E0283C")])
+
+
+def juneteenth_flag(p: float) -> str:
+    def design(at: _ClothAt, band: _ClothBand) -> list[str]:
+        def star(points: int, outer: float, inner: float, color: str) -> str:
+            pts = []
+            for k in range(2 * points):
+                a, r = math.pi * k / points, inner if k % 2 else outer
+                # The flag is wider than it is tall: even the burst out.
+                pts.append(at(0.5 + r * math.sin(a) * 24 / 34, 0.5 - r * math.cos(a)))
+            return _poly(pts, color)
+
+        horizon = [at(k / 24, 0.72 - 0.3 * math.sin(math.pi * k / 24)) for k in range(25)]
+        return [band(0, 1, 0, 1, "#2148C0"), _poly([*horizon, at(1, 1), at(0.5, 1), at(0, 1)], "#E0283C"),
+                star(12, 0.44, 0.33, "#FFFFFF"), star(12, 0.35, 0.25, "#E0283C"), star(5, 0.27, 0.11, "#FFFFFF")]
+
+    return _rippling_flag(p, design)
 
 
 # -- Halloween ----------------------------------------------------------------
@@ -565,7 +601,7 @@ def tree(p: float) -> str:
     parts = _parts("tree")  # trunk, 9 bough layers, 6 ornaments, star
     ornaments = [(16.5, 12, 1.5, "#FFCC4D"), (20, 25, 2, "#FFCC4D"), (22.5, 15.5, 2.5, "#DD2E44"),
                  (10, 26, 2, "#DD2E44"), (14, 19, 2, "#4DB8FF"), (26, 23, 2, "#4DB8FF")]
-    out = [_snow(p, 9, 4), "".join(parts[0:10])]
+    out = ["".join(parts[0:10])]
     for i, (x, y, r, color) in enumerate(ornaments):
         lit = 0.5 + 0.5 * _wave(p, 2, i / 3)
         out.append(_circle(x, y, r + 1.4, color, 0.35 * lit))
@@ -706,7 +742,7 @@ def snowman(p: float) -> str:
     head = _g(parts[1] + parts[6] + blink + hat, f"rotate({4 * _wave(p):.2f} 18 17)")
     body = _g(parts[0] + parts[5] + head + parts[4] + left + right, f"rotate({2.5 * _wave(p):.2f} 18 36)")
     ground = _ellipse(18, 37.5, 22, 3.6, "#FFFFFF")
-    return _svg(clips + _snow(p, 10, 8) + ground + body, "-3 -6 42 42")
+    return _svg(clips + ground + body, "-3 -6 42 42")
 
 
 # -- Birthday -----------------------------------------------------------------
@@ -799,6 +835,357 @@ def present(p: float) -> str:
     return _svg(clips + _g(box + lid + "".join(surprise), f"rotate({rattle:.2f} 18 35)"), "-4 -11 47 47")
 
 
+# -- Martin Luther King Jr. Day -----------------------------------------------
+
+
+def dove(p: float) -> str:
+    parts = _parts("dove")  # twig tip, far wing, body with near wing, twig, leaves
+    flap = 0.68 + 0.32 * _wave(p, 2)
+    far = 0.68 + 0.32 * _wave(p, 2, -0.08)
+    # Everything above the back is wing, so squashing it about that line beats it.
+    clips = ('<defs><clipPath id="wing"><rect x="0" y="-9" width="40" height="24.3"/></clipPath>'
+             '<clipPath id="body"><rect x="0" y="15" width="40" height="30"/></clipPath></defs>')
+    bird = parts[2].replace("#CCD6DD", "#F4F8FF")
+    body = (
+        _g(parts[1], _scale_about(13, 18, 1, far)) + f'<g clip-path="url(#body)">{bird}</g>'
+        + _g(f'<g clip-path="url(#wing)">{bird}</g>', _scale_about(18, 15, 1, flap))
+        + parts[0] + _g(parts[3] + parts[4], f"rotate({5 * _wave(p, 1):.2f} 6 18)") + _circle(8.6, 17.0, 0.6, "#2A3540")
+    )
+    return _svg(clips + _g(body.replace("#5C913B", "#58B53A"), f"translate(0 {-1.3 * _wave(p, 2, -0.2):.2f}) rotate({3 * _wave(p):.2f} 18 18)"), "-1 -1 38 38")
+
+
+# -- Presidents' Day ----------------------------------------------------------
+
+
+def lincoln(p: float) -> str:
+    tip = math.sin(math.pi * _ramp(p, 0.3, 0.8)) ** 0.7 if 0.3 < p < 0.8 else 0.0
+    wink = 1 - 0.85 * math.sin(math.pi * _ramp(p, 0.42, 0.68))
+    beard, skin, felt = "#70452A", "#F2BE94", "#4A5C86"  # the hat is lifted from black, which the panel can't show
+    face = (
+        _poly([(8, 38), (10, 33.5), (18, 31), (26, 33.5), (28, 38)], felt)
+        + _poly([(15.5, 31), (20.5, 31), (18, 38)], "#F4F4F4")
+        + _circle(9.2, 21, 2, skin) + _circle(26.8, 21, 2, skin)
+        + _ellipse(18, 23, 9.4, 11.3, beard) + _ellipse(18, 19.8, 7.3, 8.6, skin)
+        + _ellipse(18, 29.5, 6.8, 4.2, beard) + _ellipse(18, 26.3, 2.5, 0.8, "#B4533C")
+        + _line(12.6, 17.0, 16, 17.4, beard, 1.2) + _line(20, 17.4, 23.4, 17.0, beard, 1.2)
+        + _ellipse(14.5, 19.6, 1.1, 1.4, "#2A1A10") + _ellipse(21.5, 19.6, 1.1, 1.4 * wink, "#2A1A10")
+        + _ellipse(18, 22.3, 1.2, 1.7, "#DFA077")
+    )
+    hat = (
+        _poly([(10.2, 14), (9.6, -2), (26.4, -2), (25.8, 14)], felt) + _ellipse(18, -2, 8.4, 1.5, "#6C80B0")
+        + _poly([(10.2, 13.5), (10, 9.3), (26, 9.3), (25.8, 13.5)], "#D8283C") + _ellipse(18, 14, 13, 1.9, "#5B6E9C")
+    )
+    hat = _g(hat, f"translate({3 * tip:.2f} {-4.5 * tip:.2f}) rotate({17 * tip:.2f} 28 14)")
+    return _svg(_g(face + hat, f"rotate({2.5 * _wave(p):.2f} 18 38)"), "-7 -12.5 50.5 50.5")
+
+
+# -- April Fools' Day ---------------------------------------------------------
+
+
+def clown(p: float) -> str:
+    # 0-5 and 7-10 hair, 6 face, 11-12 cheeks, 13 mouth, 14-15 eyes, 16 nose
+    parts = _parts("clown")
+    honk = sum(math.exp(-(((p - c) / 0.05) ** 2)) for c in (0.3, 0.48))
+    bounce = 1 + 0.16 * abs(_wave(p, 2))
+    hair = _g("".join(parts[3:6] + parts[9:11]), _scale_about(7, 8, bounce)) + _g("".join(parts[0:3] + parts[7:9]), _scale_about(29, 8, bounce))
+    hair = hair.replace("#4289C1", "#22A8FF")
+    eyes = _g(parts[14], _scale_about(11.5, 11.5, 1, 1 - 0.8 * min(1.0, honk))) + _g(parts[15], _scale_about(25.5, 11.5, 1, 1 + 0.25 * honk))
+    nose = _g(parts[16].replace("#BB1A34", _mix("#E01838", "#FF7088", min(1.0, honk))), _scale_about(18.5, 19.5, 1.1 + 0.5 * honk, 1.1 + 0.2 * honk))
+    out = [hair, parts[6], parts[11], parts[12], parts[13], eyes, nose]
+    return _svg(_g("".join(out), f"rotate({9 * _wave(p):.2f} 18 30)"), "-3.5 -4.5 43 43")
+
+
+# -- Good Friday --------------------------------------------------------------
+
+
+def cross(p: float) -> str:
+    out = []
+    for i in range(12):  # slow shafts of light; the pattern repeats every other ray
+        a = TAU * (i + 2 * p) / 12
+        reach = 17.5 if i % 2 else 14.0
+        out.append(_poly([(18, 13)] + [(18 + reach * math.cos(a + d), 13 + reach * math.sin(a + d)) for d in (-0.1, 0.1)],
+                         "#FFC860", 0.5 + 0.12 * _wave(p)))
+    glow = 1 + 0.08 * _wave(p)
+    out += [_circle(18, 13, 9.5 * glow, "#FFB347", 0.35), _circle(18, 13, 6.5 * glow, "#FFE9A8", 0.5)]
+    for x, y, w, h, color in ((15.7, 1.5, 4.6, 31, "#7A4522"), (7.5, 9, 21, 4.6, "#7A4522"), (16.2, 2, 2.2, 30, "#B87440"), (8, 9.5, 20, 1.9, "#B87440")):
+        out.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{color}"/>')
+    out.append(_ellipse(18, 36, 17, 5.5, "#4E8A3C"))
+    return _svg("".join(out), "-0.5 -1.5 37 37")
+
+
+# -- Mardi Gras ---------------------------------------------------------------
+
+
+def carnival_mask(p: float) -> str:
+    purple, green, gold = "#9A35E0", "#12B054", "#FFC22E"
+    out = []
+    for i, (deg, length, color) in enumerate(
+        ((-62, 15, purple), (62, 15, purple), (-40, 18, green), (40, 18, green), (-20, 20, gold), (20, 20, gold), (0, 21, purple))
+    ):
+        sway = deg + 5 * _wave(p, 1, abs(deg) / 200)
+        plume = _ellipse(0, -length * 0.58, 3.1, length * 0.45, color) + _line(0, 0, 0, -length * 0.9, _mix(color, "#FFFFFF", 0.55), 0.7)
+        plume += _circle(0, -length * 0.82, 1.3, gold if color != gold else purple)
+        out.append(_g(plume, f"translate(18 20) rotate({sway:.2f})"))
+    shape = "M1.5 17.5Q9 14.5 18 18.5 27 14.5 34.5 17.5 35.5 29 26.5 30.5 21 31 18 26 15 31 9.5 30.5.5 29 1.5 17.5Z"
+    out.append(f'<path d="{shape}" fill="{purple}" stroke="{gold}" stroke-width="1.5" stroke-linejoin="round"/>')
+    for side in (-1, 1):
+        out.append(_g(_ellipse(0, 0, 4.4, 2.9, gold) + _ellipse(0, 0, 3.3, 1.9, "#140820"), f"translate({18 + 8.2 * side} 23) rotate({12 * side})"))
+    out.append(_poly([(18, 16.5), (20.3, 20), (18, 23.5), (15.7, 20)], "#2BE07A"))
+    for i, (x, y) in enumerate(((18, 20), (4.5, 20), (31.5, 20))):
+        size = 3.2 * max(0.0, _wave(p, 1, -i / 3))
+        if size > 0.2:
+            out.append(_sparkle(x, y, size, "#FFFFFF"))
+    return _svg(_g("".join(out), f"rotate({3.5 * _wave(p):.2f} 18 30)"), "-3 -4.5 42 42")
+
+
+# -- May Day ------------------------------------------------------------------
+
+
+def maypole(p: float) -> str:
+    colors = ["#FF3B6B", "#FFC83A", "#35B8FF", "#C07BFF"]
+    top = (18.0, 5.0)
+    front, back = [], []
+    for i in range(8):
+        # Half a turn per loop carries each ribbon to one of the same color.
+        a = TAU * (i / 8 + p / 2)
+        x, y = 18 + 14.5 * math.cos(a), 28 + 4.5 * math.sin(a)
+        color = colors[i % 4]
+        skip = 1.2 * abs(math.sin(TAU * (2 * p + i / 2 / 2)))
+        ribbon = [(top[0] + (x - top[0]) * u, top[1] + (y - 2 - top[1]) * u + 2.2 * math.sin(math.pi * u)) for u in (k / 8 for k in range(9))]
+        dancer = _polyline(ribbon, color, 1.5) + _poly([(x, y - 2 - skip), (x + 2.2, y + 3.5 - skip), (x - 2.2, y + 3.5 - skip)], color)
+        dancer += _circle(x, y - 2.6 - skip, 1.5, "#F6CFA8" if i % 2 else "#A86C44")
+        (front if math.sin(a) > 0 else back).append((y, dancer))
+    pole = _line(18, 4, 18, 31, "#F2F2F2", 1.9)
+    pole += "".join(_line(17.2, y + 1.5, 18.8, y, "#FF3B6B", 0.9) for y in range(8, 30, 4))
+    crown = "".join(_circle(18 + 3.4 * math.cos(TAU * k / 6), 5 + 1.6 * math.sin(TAU * k / 6), 1.5, ("#FF7FB0", "#FFE066", "#FFFFFF")[k % 3]) for k in range(6))
+    crown += _circle(18, 3.2, 1.7, "#FFC83A")
+    layers = [_ellipse(18, 31, 17.5, 5.5, "#3E9B45")] + [d for _, d in sorted(back)] + [pole] + [d for _, d in sorted(front)] + [crown]
+    return _svg("".join(layers), "0 0.8 36 36")
+
+
+# -- Cinco de Mayo ------------------------------------------------------------
+
+
+def maracas(p: float) -> str:
+    parts = _parts("maracas")  # unused clips, 1-6 right maraca, 7-12 left maraca
+    def shake(phase: float) -> float:
+        return 11 * _wave(p, 3, phase) * (0.65 + 0.35 * _wave(p))
+    right = _g("".join(parts[1:7]), f"rotate({shake(0.25):.2f} 21 34)")
+    left = _g("".join(parts[7:13]), f"rotate({-shake(0.0):.2f} 14 31)")
+    notes = []
+    for i, (x, color) in enumerate(((18, "#35B8FF"), (3.5, "#FF7FB0"), (33, "#FFC83A"))):
+        u = (p + i / 3) % 1.0
+        y, fade = 27 - 21 * u, min(1.0, 5 * u, 4 * (1 - u))
+        x += 1.2 * _wave(p, 1, i / 3)
+        notes.append(_g(_ellipse(x, y, 1.9, 1.4, color) + _line(x + 1.5, y, x + 1.5, y - 5, color, 0.9) + _line(x + 1.5, y - 5, x + 3.6, y - 3.6, color, 1.1), "", fade))
+    return _svg("".join(notes) + left + right, "-3.5 -4 43 43")
+
+
+# -- Mother's Day -------------------------------------------------------------
+
+
+def bouquet(p: float) -> str:
+    parts = _parts("bouquet")  # leaves, stems, then two petals for each of four tulips
+    blooms = []
+    for i, (x, y) in enumerate(((11, 10), (21, 19), (8, 20), (20, 8))):
+        blooms.append(_g(parts[2 + 2 * i] + parts[3 + 2 * i], f"rotate({5 * _wave(p, 1, i * 0.27):.2f} 22 24) " + _scale_about(x, y, 1.04 + 0.1 * _wave(p, 2, i / 4))))
+    flowers = _g(parts[0].replace("#3E721D", "#3F8F22") + parts[1] + "".join(blooms), f"rotate({3.5 * _wave(p):.2f} 34 34)")
+    love = "".join(_parts("heart"))
+    hearts = []
+    for i, x in enumerate((30.0, 34.0, 27.5)):
+        u = (p + i / 3) % 1.0
+        size = 0.15 + 0.07 * u
+        hearts.append(_g(love, f"translate({x + 1.5 * _wave(p, 1, i / 3) - 18 * size:.2f} {17 - 19 * u:.2f}) scale({size:.3f})", min(1.0, 5 * u, 4 * (1 - u))))
+    return _svg(flowers + "".join(hearts), "-1.5 -2 39 39")
+
+
+# -- Memorial Day -------------------------------------------------------------
+
+
+def poppy(p: float) -> str:
+    sway = _wave(p)
+    x, y = 18 + 1.8 * sway, 13.5 + 0.4 * abs(sway)
+    stem = [(18 + (x - 18) * u * u + 1.2 * math.sin(math.pi * u), 37 + (y - 37) * u) for u in (k / 10 for k in range(11))]
+    leaves = "".join(_g(_ellipse(4.6, 0, 4.8, 1.5, "#4FA83A"), f"translate(18.6 {ly}) rotate({turn + 4 * _wave(p, 1, 0.15):.2f})") for ly, turn in ((31, -32), (33.5, -146)))
+    petals = []
+    for deg, color in ((-90, "#C4122F"), (90, "#C4122F"), (180, "#E8203A"), (0, "#E8203A")):
+        flutter = 1 + 0.05 * _wave(p, 2, deg / 360)
+        petals.append(_g(_ellipse(5.4, 0, 6.6 * flutter, 7.4, color) + _ellipse(9, 0, 1.8, 4.5, "#FF6070", 0.45), f"rotate({deg})"))
+    heart_ = _circle(0, 0, 3.6, "#1E1630") + _circle(0, 0, 1.5, "#7FA650")
+    heart_ += "".join(_circle(4.5 * math.cos(TAU * k / 10), 4.5 * math.sin(TAU * k / 10), 0.55, "#FFD24D") for k in range(10))
+    flower = _g("".join(petals) + heart_, f"translate({x:.2f} {y:.2f}) rotate({8 * sway:.2f}) scale(1 0.93)")
+    return _svg(_polyline(stem, "#4FA83A", 1.7) + leaves + flower)
+
+
+# -- Father's Day -------------------------------------------------------------
+
+
+def necktie(p: float) -> str:
+    parts = _parts("necktie")  # shirt, tie, tie shadow, knot, collar left and right, collar back
+    swing = 11 * _wave(p) * (0.75 + 0.25 * _wave(p, 2))
+    stripes = "".join(_line(8, y, 28, y - 9, "#FFD24D", 1.7) for y in (22, 28.5, 35))
+    outline = parts[1].split(' d="')[1].split('"')[0]
+    clip = f'<defs><clipPath id="tie"><path d="{outline}"/></clipPath></defs>'
+    tie = _g(parts[1] + f'<g clip-path="url(#tie)">{stripes}</g>' + parts[2], f"rotate({swing:.2f} 18 7)")
+    knot = _g(parts[3], f"rotate({0.3 * swing:.2f} 18 4)")
+    buttons = "".join(_circle(18, y, 0.9, "#E8F6FF") for y in (20, 27, 33))
+    shirt = parts[0].replace("#88C9F9", "#5FB4F4")
+    return _svg(clip + shirt + buttons + tie + parts[6] + parts[4] + parts[5] + knot)
+
+
+# -- Bastille Day -------------------------------------------------------------
+
+
+def eiffel_tower(p: float) -> str:
+    out = []
+    for x, y, r, outer, inner, launch in ((7, 8, 7.5, "#3E7BFF", "#BFD4FF", 0.0), (29, 7, 7.5, "#FF2E4C", "#FFB0B8", 0.33), (28.5, 20, 6, "#FFFFFF", "#FFF0A0", 0.66)):
+        q = (p - launch) % 1.0
+        if q < 0.6:
+            out.append(_burst(x, y, r, outer, inner, 10, q / 0.6))
+    iron, lit = "#C98A3C", "#F0B45C"
+
+    def half(y: float) -> float:
+        """The tower's half-width at height `y`: the famous concave sweep."""
+        return 0.7 + 10.3 * _ramp(y, 3, 35) ** 2.3
+
+    ys = [3 + k for k in range(33)]
+    sides = [(18 - half(y), y) for y in ys] + [(18 + half(y), y) for y in reversed(ys)]
+    # The arch and the gap between the legs are holes, so a background shows through.
+    out.append(f'<path fill="{iron}" fill-rule="evenodd" d="M{"L".join(f"{x:.2f} {y:.2f}" for x, y in sides)}Z'
+               'M12.2 35Q12.6 28.6 18 28.6 23.4 28.6 23.8 35ZM18 17.5 19.2 23.2H16.8Z"/>')
+    for y, w in ((15.8, 3.2), (25.2, 6.4)):
+        out.append(_line(18 - w, y, 18 + w, y, lit, 1.8))
+    out.append(_line(18, 0.5, 18, 4, lit, 1.0))
+    rng = random.Random(14)
+    for i in range(16):  # the hourly sparkle
+        y = rng.uniform(5, 34)
+        x = 18 + rng.choice((-1, 1)) * half(y) * (0.8 if y > 27 else rng.uniform(0, 0.9))
+        glint = _wave(p, 3, rng.random())
+        if glint > 0.1:
+            out.append(_sparkle(x, y, 2.2 * glint, "#FFF8D0", 0.3))
+    return _svg("".join(out))
+
+
+# -- Labor Day ----------------------------------------------------------------
+
+
+def hammer_and_wrench(p: float) -> str:
+    parts = _parts("tools")  # wrench, hammer handle, hammer head
+    # Wind up, then clink together at p=0.5 and rebound.
+    if p < 0.5:
+        apart = math.sin(math.pi * _ramp(p, 0.0, 0.5)) ** 1.5 if p > 0.25 else _ramp(p, 0.0, 0.25) ** 2 * (3 - 2 * _ramp(p, 0.0, 0.25))
+    else:
+        apart = 0.25 * math.sin(math.pi * _ramp(p, 0.5, 0.72))
+    wrench = _g(parts[0].replace("#8899A6", "#A9BCCB"), f"rotate({9 * apart:.2f} 5 31)")
+    hammer = _g(parts[1] + parts[2].replace("#66757F", "#8397A6"), f"rotate({-14 * apart:.2f} 33 33)")
+    out = [wrench, hammer]
+    s = _ramp(p, 0.5, 0.75)
+    if 0 < s < 1:
+        for deg in (-145, -117, -90, -63, -35):
+            a = math.radians(deg)
+            r0, r1 = 3 + 6 * s, 5 + 7 * _ease_out(s)
+            out.append(_line(18 + r0 * math.cos(a), 12 + r0 * math.sin(a), 18 + r1 * math.cos(a), 12 + r1 * math.sin(a), "#FFE066", 1.5, 1 - s * s))
+    return _svg("".join(out), "-5 -4 43 43")
+
+
+# -- Indigenous Peoples' Day --------------------------------------------------
+
+
+def feather(p: float) -> str:
+    # Lifted a little from the original browns, which are too dark for the panel.
+    body = "".join(_parts("feather")).replace("#662113", "#8E3A1E").replace("#D99E82", "#F4E3D0")
+    drift = _wave(p)
+    return _svg(_g(body, f"translate({1.8 * drift:.2f} {1.6 * _wave(p, 2, 0.25):.2f}) rotate({13 * drift:.2f} 18 18)"), "-5 -4.5 46 46")
+
+
+# -- Day of the Dead ----------------------------------------------------------
+
+
+def sugar_skull(p: float) -> str:
+    bone = _parts("skull")[0].replace("#CCD6DD", "#F6F1EA")
+
+    def blossom(x: float, y: float, r: float, petals: int, color: str, middle: str, turn: float) -> str:
+        ring = "".join(_circle(x + r * 0.62 * math.cos(a), y + r * 0.62 * math.sin(a), r * 0.45, color) for a in (TAU * (k + turn) / petals for k in range(petals)))
+        return ring + _circle(x, y, r * 0.5, middle)
+
+    out = [bone]
+    for x, color, way in ((10.8, "#FF2E88", 1), (25.2, "#19A7E0", -1)):
+        out.append(_circle(x, 14.5, 5.7, "#1E0F30"))
+        out.append(blossom(x, 14.5, 5.6, 8, color, _mix("#FFC22E", "#FFF6B0", 0.5 + 0.5 * _wave(p, 2)), way * 2 * p))
+    out.append(blossom(18, 5.2, 4.2, 6, "#FF8A1E", "#E8203A", p))
+    out.append('<path fill="#1E0F30" d="M18 20.2Q20.8 22 20.3 24 19 25 18 23.6 17 25 15.7 24 15.2 22 18 20.2Z"/>')
+    for side in (-1, 1):
+        for k, color in enumerate(("#12B054", "#9A35E0", "#FFC22E")):
+            out.append(_circle(18 + side * (14 - 2.1 * k), 21.3 + 2.0 * k, 1.05, color))
+    out += [_line(x, 29, x, 33.5, "#1E0F30", 0.9) for x in (12.4, 18, 23.6)]
+    out.append(_line(9.5, 28.6, 26.5, 28.6, "#FF2E88", 1.0))
+    return _svg(_g("".join(out), f"translate(0 {-0.9 * abs(_wave(p, 1)):.2f}) rotate({7 * _wave(p):.2f} 18 32)"), "-2.5 -3 41 41")
+
+
+# -- Guy Fawkes Night ---------------------------------------------------------
+
+
+def bonfire(p: float) -> str:
+    parts = _parts("fire")  # outer flame, inner flame
+    lick = 0.92 + 0.06 * _wave(p, 2) + 0.05 * _wave(p, 5, 0.3)
+    inner = 0.95 + 0.12 * _wave(p, 3, 0.4) + 0.07 * _wave(p, 4, 0.1)
+    out = [_circle(18, 20, 16 + _wave(p, 3), "#FF7A1E", 0.18)]
+    rng = random.Random(5)
+    for i in range(14):
+        x, phase = rng.uniform(6, 30), rng.random()
+        u = (p * rng.choice((1, 2)) + phase) % 1.0
+        out.append(_circle(x + 2 * math.sin(TAU * (u + phase)), 20 - 26 * u, 0.9 * (1 - 0.5 * u), "#FFD24D", min(1.0, 3 * (1 - u))))
+    out.append(_g(parts[0], f"translate(18 32) skewX({5 * _wave(p, 2, 0.2):.2f}) scale(0.84 {0.84 * lick:.3f}) translate(-18 -36)"))
+    out.append(_g(parts[1].replace("#FFCC4D", "#FFE066"), f"translate(18 32) skewX({-6 * _wave(p, 3):.2f}) scale(0.84 {0.84 * inner:.3f}) translate(-18 -36)"))
+    for x1, y1, x2, y2, color in ((4, 34.5, 29, 29.5, "#8A5230"), (7, 29.5, 32, 34.5, "#A8683C")):
+        out.append(_line(x1, y1, x2, y2, color, 4))
+        end = (x1, y1) if color == "#8A5230" else (x2, y2)
+        out.append(_circle(*end, 1.3, "#E0B080"))
+    return _svg("".join(out), "-0.5 -1.5 38.5 38.5")
+
+
+# -- Veterans Day -------------------------------------------------------------
+
+
+def medal(p: float) -> str:
+    parts = _parts("medal")  # three ribbon bands, then the medal: rim, face, star
+    swing = 8 * _wave(p)
+    gleam = -8 + 34 * _ramp(p, 0.15, 0.55)
+    clip = '<defs><clipPath id="face"><circle cx="18" cy="28" r="8"/></clipPath></defs>'
+    shine = f'<g clip-path="url(#face)">{_line(gleam + 6, 18, gleam - 2, 38, "#FFFFFF", 2.6, 0.75)}</g>'
+    out = clip + "".join(parts) + shine
+    size = 4 * math.sin(math.pi * _ramp(p, 0.5, 0.8))
+    if size > 0.2:
+        out += _sparkle(23.5, 23, size, "#FFFFFF")
+    return _svg(_g(out, f"rotate({swing:.2f} 18 0)"), "0 0 36.5 36.5")
+
+
+# -- Hanukkah -----------------------------------------------------------------
+
+
+def menorah(p: float) -> str:
+    gold, pale = "#E8A82A", "#FFD978"
+    out = []
+    for i in range(4, 0, -1):
+        r = 4.1 * i
+        out.append(f'<path d="M{18 - r:.1f} 15V16A{r:.1f} {r * 0.92:.2f} 0 0 0 {18 + r:.1f} 16V15" fill="none" stroke="{gold}" stroke-width="1.4"/>')
+    out.append(_line(18, 12, 18, 34, pale, 1.8))
+    out.append(_poly([(18, 32), (25, 36.5), (11, 36.5)], gold) + _line(10.5, 36.3, 25.5, 36.3, pale, 1.6))
+    # The shamash first, then the others from left to right; all go out together.
+    order = [0] + [side * k for side, ks in ((-1, (4, 3, 2, 1)), (1, (1, 2, 3, 4))) for k in ks]
+    for n, slot in enumerate(order):
+        x, top = 18 + 4.1 * slot, 5.5 if slot == 0 else 9.5
+        out.append(_line(x, 13.5 if slot else 11.5, x, top, "#4F9BFF" if slot else "#FFFFFF", 1.6))
+        born = 0.03 + 0.055 * n
+        lit = _ramp(p, born, born + 0.04) * (1 - _ramp(p, 0.95, 1.0))
+        if lit > 0:
+            flicker = 1 + 0.12 * _wave(p, 7, n * 0.3) + 0.08 * _wave(p, 11, n * 0.17)
+            out.append(_circle(x, top - 2.6, 3.0 * lit, "#FF9A2E", 0.35))
+            out.append(_ellipse(x, top - 2.8, 1.35 * lit, 2.5 * lit * flicker, "#FFB02E"))
+            out.append(_ellipse(x, top - 2.3, 0.75 * lit, 1.4 * lit, "#FFF8D0"))
+    return _svg("".join(out), "-1 -0.5 38 38")
+
+
 # icon id -> (frame function, loop length in seconds)
 ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "clinking_glasses_animated": (clinking_glasses, 2.0),
@@ -830,4 +1217,23 @@ ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "birthday_cake_animated": (birthday_cake, 4.0),
     "balloons_animated": (balloons, 3.0),
     "present_animated": (present, 3.0),
+    "dove_animated": (dove, 2.0),
+    "lincoln_animated": (lincoln, 3.0),
+    "clown_animated": (clown, 2.5),
+    "cross_animated": (cross, 4.0),
+    "carnival_mask_animated": (carnival_mask, 2.5),
+    "maypole_animated": (maypole, 4.0),
+    "maracas_animated": (maracas, 2.0),
+    "bouquet_animated": (bouquet, 3.0),
+    "poppy_animated": (poppy, 3.0),
+    "necktie_animated": (necktie, 2.0),
+    "juneteenth_flag_animated": (juneteenth_flag, 1.5),
+    "eiffel_tower_animated": (eiffel_tower, 3.0),
+    "french_flag_animated": (french_flag, 1.5),
+    "hammer_and_wrench_animated": (hammer_and_wrench, 1.5),
+    "feather_animated": (feather, 3.0),
+    "sugar_skull_animated": (sugar_skull, 2.5),
+    "bonfire_animated": (bonfire, 2.0),
+    "medal_animated": (medal, 2.5),
+    "menorah_animated": (menorah, 4.0),
 }

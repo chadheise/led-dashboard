@@ -184,12 +184,39 @@ class SceneManager:
     def set_display_on(self, on: bool) -> None:
         self._display_on = on
 
+    async def _has_hidden_itself(self, app: DisplayApp) -> bool:
+        if not app.hides_itself:
+            return False
+        try:
+            return not await app.should_display()
+        except Exception as exc:
+            logger.warning("should_display error in %s: %s", app.id, exc)
+            return False
+
+    async def _scene_is_hidden(self, idx: int) -> bool:
+        """Whether every app in the scene has hidden itself, leaving nothing to show."""
+        scene = self._scenes[idx]
+        for app, _ in scene:
+            if not await self._has_hidden_itself(app):
+                return False
+        return bool(scene)
+
+    async def _step(self, direction: int) -> int:
+        """The nearest scene in `direction` with something to show (else just the next one)."""
+        n = len(self._scenes)
+        for skip in range(1, n + 1):
+            idx = (self._current_idx + direction * skip) % n
+            if not await self._scene_is_hidden(idx):
+                return idx
+        return (self._current_idx + direction) % n
+
     async def prev_scene(self) -> None:
         if not self._scenes:
             return
+        target_idx = await self._step(-1)
         for app, _ in self._current_scene():
             await app.on_deactivate()
-        self._current_idx = (self._current_idx - 1) % len(self._scenes)
+        self._current_idx = target_idx
         for app, _ in self._current_scene():
             await app.on_activate()
         self._last_switch = time.monotonic()
@@ -198,9 +225,10 @@ class SceneManager:
     async def next_scene(self) -> None:
         if not self._scenes:
             return
+        target_idx = await self._step(1)
         for app, _ in self._current_scene():
             await app.on_deactivate()
-        self._current_idx = (self._current_idx + 1) % len(self._scenes)
+        self._current_idx = target_idx
         for app, _ in self._current_scene():
             await app.on_activate()
         self._last_switch = time.monotonic()
@@ -212,9 +240,11 @@ class SceneManager:
         # Normal duration-based rotation. A scene with a live event (e.g. the
         # sports app showing a live game) still renders that event whenever it
         # is on screen, but it does not pin the playlist — other modules keep
-        # rotating in on their normal schedule.
+        # rotating in on their normal schedule. A scene that hides itself while
+        # on screen gives way at once.
         entry = self._entries[self._current_idx]
-        if time.monotonic() - self._last_switch >= entry.duration:
+        expired = time.monotonic() - self._last_switch >= entry.duration
+        if expired or await self._scene_is_hidden(self._current_idx):
             await self._advance_to_next_visible()
 
     async def _advance_to_next_visible(self) -> None:
@@ -222,6 +252,8 @@ class SceneManager:
         for skip in range(1, n + 1):
             candidate_idx = (self._current_idx + skip) % n
             entry = self._entries[candidate_idx]
+            if await self._scene_is_hidden(candidate_idx):
+                continue
             if entry.skip_if_hidden:
                 scene = self._scenes[candidate_idx]
                 if scene and not await scene[0][0].should_display():
@@ -259,6 +291,8 @@ class SceneManager:
         await self._canvas.render()
 
     async def _render_one(self, app: DisplayApp) -> None:
+        if await self._has_hidden_itself(app):
+            return  # its part of the canvas stays blank
         try:
             await app.render_frame()
         except Exception as exc:

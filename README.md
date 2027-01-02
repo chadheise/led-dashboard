@@ -209,7 +209,7 @@ Abstract base class for all display apps. Subclasses declare class-level metadat
 - `fetch_data()` — called on `refresh_interval` (default 60 s); pull external data and cache it on `self`.
 - `render_frame()` — called every frame; draw the current cached data onto `self.canvas`.
 
-Optional lifecycle hooks: `on_activate()` / `on_deactivate()` (called when the playlist switches to/from this app).
+Optional lifecycle hooks: `on_activate()` / `on_deactivate()` (called when the playlist switches to/from this app). `should_display()` says whether there is anything worth showing: playlist entries with AUTO-HIDE on skip the app while it is false, and apps with `hides_itself = True` (the Countdown, outside its display window) are always skipped, or blank if nothing else can be shown.
 
 ### `scene_manager.py` — SceneManager
 
@@ -517,7 +517,7 @@ After first run, all state is stored in `data/state.json` and managed through th
 ## Icon credits
 
 - **Weather icons** — the Weather app's animated icons are the free [amCharts SVG weather icons](https://www.amcharts.com/free-animated-svg-weather-icons/) (CC BY 4.0), pre-baked from SVG into PNG sprite strips by `engine/tools/bake_icons.py`.
-- **Holiday icons** — the Countdown app's icons are from [Twemoji](https://github.com/jdecked/twemoji) (graphics CC BY 4.0), animated and rasterized by the same script. The champagne bottle's green and the snowman's hat are brightened from the originals so they read on an LED panel, and the fireworks, Santa's sleigh, snowflakes, balloons, mirror ball, rainbow, flag and paper fan are original (`engine/tools/holiday_animations.py`).
+- **Holiday icons** — the Countdown app's icons are from [Twemoji](https://github.com/jdecked/twemoji) (graphics CC BY 4.0), animated and rasterized by the same script. The champagne bottle's green and the snowman's hat are brightened from the originals so they read on an LED panel, and the fireworks, Santa's sleigh, snowflakes, balloons, mirror ball, rainbow, flags, paper fan, Lincoln, cross, carnival mask, maypole, poppy, Eiffel Tower and menorah are original (`engine/tools/holiday_animations.py`).
 
 To regenerate the committed PNG assets after changing the sources under `engine/tools/icon_sources/`, install `cairosvg` (see `engine/requirements-dev.txt`) and run `python tools/bake_icons.py` from the `engine` directory.
 
