@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
@@ -21,6 +21,7 @@ from libraries.holidays.library import (
     holiday_icons,
     holiday_name,
     list_holidays,
+    next_anniversary,
     next_occurrence,
 )
 
@@ -31,6 +32,8 @@ _HOLIDAY_ENUM: list[str] = ["none"] + [h["id"] for h in _HOLIDAY_OPTIONS]
 _HOLIDAY_LABELS: dict[str, str] = {"none": "None (custom event)"}
 _HOLIDAY_LABELS.update({h["id"]: h["name"] for h in _HOLIDAY_OPTIONS})
 _ICON_HOLIDAYS: list[dict[str, Any]] = [h for h in _HOLIDAY_OPTIONS if h.get("icons")]
+
+_BIRTHDAY = "birthday"  # catalog entry whose date comes from the user
 
 _UNIT_ORDER: list[str] = ["years", "days", "hours", "minutes", "seconds"]
 _UNIT_SECONDS: dict[str, int] = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
@@ -166,7 +169,7 @@ class CountdownApp(DisplayApp):
     id: ClassVar[str] = "countdown"
     name: ClassVar[str] = "Countdown"
     description: ClassVar[str] = (
-        "A live countdown to a holiday or a custom event — pick from a curated "
+        "A live countdown to a holiday, a birthday or a custom event — pick from a curated "
         "world-holiday catalog (with selectable graphics for popular ones) or "
         "set your own name, date, and colors"
     )
@@ -181,7 +184,7 @@ class CountdownApp(DisplayApp):
             "holiday": {
                 "type": "string",
                 "title": "Holiday",
-                "description": "Pick a curated holiday, or choose None to set up a custom event below",
+                "description": "Pick a holiday or a birthday, or choose None to set up a custom event below",
                 "enum": _HOLIDAY_ENUM,
                 "x-enum-labels": _HOLIDAY_LABELS,
                 "default": "none",
@@ -198,6 +201,19 @@ class CountdownApp(DisplayApp):
                 "x-input-type": "datetime",
                 "default": "",
                 "x-show-if": {"field": "holiday", "equals": "none"},
+            },
+            "birthday_name": {
+                "type": "string",
+                "title": "Whose birthday (optional)",
+                "default": "",
+                "x-show-if": {"field": "holiday", "equals": _BIRTHDAY},
+            },
+            "birthday_date": {
+                "type": "string",
+                "title": "Birthday (repeats every year)",
+                "x-input-type": "date",
+                "default": "",
+                "x-show-if": {"field": "holiday", "equals": _BIRTHDAY},
             },
             **_icon_field_properties(),
             "graphic_seconds": {
@@ -257,6 +273,7 @@ class CountdownApp(DisplayApp):
         self._target_dt: datetime | None = None
         self._icon_id: str | None = None
         self._rotation: list[str] = []  # icon ids to cycle through; empty = just _icon_id
+        self._greeting: list[str] = []  # shown with the graphic on the day itself
         self._resolved: bool = False
         self._fetched_once: bool = False
         self._tz_key: tuple[float, float, str] | None = None
@@ -311,6 +328,7 @@ class CountdownApp(DisplayApp):
         """
         self._fetched_once = True
         self._rotation = []
+        self._greeting = []
 
         if self.config.get("debug", False):
             self._event_name = "Sample Event"
@@ -323,8 +341,11 @@ class CountdownApp(DisplayApp):
         holiday_id = str(self.config.get("holiday") or "none")
 
         if holiday_id != "none":
-            self._event_name = holiday_name(holiday_id)
-            self._target_dt = next_occurrence(holiday_id, datetime.now(tz))
+            if holiday_id == _BIRTHDAY:
+                self._resolve_birthday(datetime.now(tz))
+            else:
+                self._event_name = holiday_name(holiday_id)
+                self._target_dt = next_occurrence(holiday_id, datetime.now(tz))
             self._resolved = self._target_dt is not None
 
             icons = holiday_icons(holiday_id)
@@ -347,6 +368,16 @@ class CountdownApp(DisplayApp):
         except ValueError:
             self._target_dt = None
             self._resolved = False
+
+    def _resolve_birthday(self, now: datetime) -> None:
+        name = str(self.config.get("birthday_name") or "").strip()
+        self._event_name = f"{name}'s Birthday" if name else holiday_name(_BIRTHDAY)
+        self._greeting = ["Happy", "Birthday", f"{name}!"] if name else ["Happy", "Birthday!"]
+        try:
+            born = date.fromisoformat(str(self.config.get("birthday_date") or "").strip())
+            self._target_dt = next_anniversary(born, now)
+        except ValueError:
+            self._target_dt = None
 
     def _current_icon(self, t: float) -> tuple[str | None, float]:
         """The icon to draw at epoch time `t`, and the time into its animation."""
@@ -377,7 +408,10 @@ class CountdownApp(DisplayApp):
         delta = self._target_dt - now
 
         if delta.total_seconds() <= 0:
-            self._draw_arrived(text_color)
+            if self._greeting:
+                self._draw_greeting(text_color, countdown_color, now.timestamp())
+            else:
+                self._draw_arrived(text_color)
             return
 
         raw_units = self.config.get("units", ["days", "hours", "minutes"])
@@ -399,14 +433,7 @@ class CountdownApp(DisplayApp):
         pad = 2
         img = Image.new("RGB", (w, h))
 
-        icon_img: Image.Image | None = None
-        icon_size = 0
-        icon_id, icon_t = self._current_icon(t)
-        if icon_id:
-            icon_size = max(14, min(h - 2 * pad, w // 3))
-            icon_img = holiday_icon_img(icon_id, icon_size, countdown_color, icon_t)
-
-        text_x = pad + (icon_size + 4 if icon_img is not None else 0)
+        text_x = self._paste_icon(img, pad, t)
         avail_w = max(8, w - text_x - pad)
 
         name_size = _fit_size(self._event_name, max(8, min(h // 4, 14)), avail_w)
@@ -439,9 +466,51 @@ class CountdownApp(DisplayApp):
             img.paste(li, (text_x + (avail_w - li.width) // 2, y))
             y += li.height + 2
 
-        if icon_img is not None:
-            img.paste(icon_img, (pad, (h - icon_size) // 2))
+        blit(self.canvas, img)
 
+    def _paste_icon(self, img: Image.Image, pad: int, t: float) -> int:
+        """Draw the current graphic at the left edge; returns where text may start."""
+        icon_id, icon_t = self._current_icon(t)
+        if not icon_id:
+            return pad
+        size = max(14, min(img.height - 2 * pad, img.width // 3))
+        img.paste(holiday_icon_img(icon_id, size, t=icon_t), (pad, (img.height - size) // 2))
+        return pad + size + 4
+
+    def _draw_greeting(
+        self,
+        text_color: tuple[int, int, int],
+        name_color: tuple[int, int, int],
+        t: float,
+    ) -> None:
+        """The birthday itself: the graphic plus "Happy Birthday <name>!"."""
+        w, h = self.canvas.width, self.canvas.height
+        pad, gap = 2, 2
+        img = Image.new("RGB", (w, h))
+        text_x = self._paste_icon(img, pad, t)
+        avail_w = max(8, w - text_x - pad)
+
+        # "Happy Birthday" shares a line unless splitting it allows bigger text.
+        joined = [" ".join(self._greeting[:2]), *self._greeting[2:]]
+        best: tuple[int, list[str]] = (0, joined)
+        for lines in (joined, self._greeting):
+            max_size = min(26, (h - gap * (len(lines) - 1)) // len(lines))
+            size = min(_fit_size(line, max_size, avail_w) for line in lines)
+            # A long name may be clipped, but "Happy Birthday" must fit.
+            if size > best[0] and can_fit_text(avail_w, size, lines[0]):
+                best = (size, lines)
+        size, lines = best
+        size = max(6, size)
+
+        named = len(self._greeting) > 2
+        imgs = [
+            render_text(_clip_text(line, size, avail_w), name_color if named and i == len(lines) - 1 else text_color, size)
+            for i, line in enumerate(lines)
+        ]
+        y = max(0, (h - sum(li.height for li in imgs) - gap * (len(imgs) - 1)) // 2)
+        for li in imgs:
+            img.paste(li, (text_x + (avail_w - li.width) // 2, y))
+            y += li.height + gap
         blit(self.canvas, img)
 
     def _draw_arrived(self, text_color: tuple[int, int, int]) -> None:
