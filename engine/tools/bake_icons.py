@@ -10,9 +10,9 @@ Two icon families are produced:
   rasterized with cairosvg, and packed into a horizontal sprite strip at
   ``libraries/open_meteo/icons/<name>.png`` plus a shared ``meta.json``.
 
-* **Countdown** — Twemoji holiday glyphs, rasterized to static 64x64 PNGs at
-  ``libraries/holidays/icons/<icon_id>.png``, plus the drawn stills and
-  the ``<icon_id>_animated.png`` sprite strips from ``holiday_animations.py``.
+* **Countdown** — animated holiday icons (mostly re-posed Twemoji glyphs) from
+  ``holiday_animations.py``, packed into horizontal strips of 64x64 frames at
+  ``libraries/holidays/icons/<icon_id>.png``.
 
 Frames are rendered oversized, cropped to the union alpha bounding box of the
 whole animation (the sources carry generous padding that would waste pixels
@@ -41,7 +41,6 @@ import holiday_animations
 TOOLS_DIR = Path(__file__).parent
 ENGINE_DIR = TOOLS_DIR.parent
 AMCHARTS_DIR = TOOLS_DIR / "icon_sources" / "amcharts"
-TWEMOJI_DIR = TOOLS_DIR / "icon_sources" / "twemoji"
 WEATHER_OUT = ENGINE_DIR / "libraries" / "open_meteo" / "icons"
 HOLIDAY_OUT = ENGINE_DIR / "libraries" / "holidays" / "icons"
 
@@ -400,16 +399,6 @@ def _render_holiday_svg(svg: str) -> Image.Image:
 
 def bake_holidays() -> None:
     HOLIDAY_OUT.mkdir(parents=True, exist_ok=True)
-    for path in sorted(TWEMOJI_DIR.glob("*.svg")):
-        png = cairosvg.svg2png(url=str(path), output_width=RENDER_SIZE, output_height=RENDER_SIZE)
-        frame = Image.open(io.BytesIO(png)).convert("RGBA")
-        frame = _square_crop([frame])[0].resize((SPRITE_SIZE, SPRITE_SIZE), Image.LANCZOS)
-        frame.save(HOLIDAY_OUT / f"{path.stem}.png", optimize=True)
-        print(f"  {path.stem}")
-
-    for icon_id, still_svg in holiday_animations.STILLS.items():
-        _render_holiday_svg(still_svg()).save(HOLIDAY_OUT / f"{icon_id}.png", optimize=True)
-        print(f"  {icon_id}")
     for icon_id, (frame_svg, seconds) in holiday_animations.ANIMATIONS.items():
         n_frames = round(seconds * holiday_animations.FPS)
         strip = Image.new("RGBA", (SPRITE_SIZE * n_frames, SPRITE_SIZE))

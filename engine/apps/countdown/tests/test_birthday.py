@@ -7,8 +7,10 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from apps.countdown.app import CountdownApp
+from apps.countdown.confetti import draw_confetti
 from canvas.simulator import SimulatorCanvas
 from libraries.holidays.library import next_anniversary
 from tests.framework.clock import FIXED_NOW, frozen_time
@@ -69,7 +71,7 @@ def test_missing_or_bad_date_is_unresolved(bad: Any) -> None:
 def test_graphic_still_shows_on_the_day(name: str, size: tuple[int, int]) -> None:
     config = {"birthday_name": name, "birthday_date": FIXED_NOW.strftime("1990-%m-%d")}
     cake = _frame(_app(*size, **config))
-    balloons = _frame(_app(*size, **config, birthday_icon="balloons"))
+    balloons = _frame(_app(*size, **config, birthday_icon="balloons_animated"))
     assert cake != balloons
 
 
@@ -79,3 +81,22 @@ def test_switching_to_a_holiday_drops_the_greeting() -> None:
     app.config = {"holiday": "halloween"}
     asyncio.run(app.fetch_data())
     assert not app._greeting
+
+
+def test_confetti_covers_the_whole_screen_and_moves() -> None:
+    frames = []
+    for t in (0.0, 1.0):
+        img = Image.new("RGB", (320, 64))
+        draw_confetti(img, t)
+        for x in range(0, 320, 64):
+            assert img.crop((x, 0, x + 64, 64)).getbbox()
+        frames.append(img.tobytes())
+    assert frames[0] != frames[1]
+
+
+def test_only_birthdays_have_confetti() -> None:
+    app = _app(birthday_date="1990-12-25")
+    assert app._confetti
+    app.config = {"holiday": "halloween"}
+    asyncio.run(app.fetch_data())
+    assert not app._confetti

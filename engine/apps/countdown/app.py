@@ -7,10 +7,11 @@ from pathlib import Path
 from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from canvas.base import Canvas
 from app_base import DisplayApp
+from apps.countdown.confetti import draw_confetti
 from grid import SizeConstraints
 from libraries.canvas_utils.library import blit, parse_color
 from libraries.text_renderer.library import render_text, can_fit_text, draw_status_message
@@ -40,23 +41,8 @@ _UNIT_SECONDS: dict[str, int] = {"days": 86400, "hours": 3600, "minutes": 60, "s
 _UNIT_SUFFIX: dict[str, str] = {"years": "y", "days": "d", "hours": "h", "minutes": "m", "seconds": "s"}
 
 
+_ROTATE = "rotate"  # graphic choice that cycles through all of a holiday's icons
 _DEFAULT_ROTATE_SECONDS = 6.0
-
-
-def _rotation_options(icons: list[dict[str, str]]) -> dict[str, tuple[str, list[str]]]:
-    """The "rotate through all" choices for a holiday: id -> (label, icon ids).
-
-    Holidays with animated graphics get one rotation per style, so the static
-    and animated versions of the same picture never follow each other.
-    """
-    animated = [ic["id"] for ic in icons if ic["id"].endswith("_animated")]
-    static = [ic["id"] for ic in icons if not ic["id"].endswith("_animated")]
-    if not animated:
-        return {"rotate": ("Rotate through all", static)}
-    return {
-        "rotate": ("Rotate through all (static)", static),
-        "rotate_animated": ("Rotate through all (animated)", animated),
-    }
 
 
 def _icon_field_properties() -> dict[str, Any]:
@@ -69,14 +55,13 @@ def _icon_field_properties() -> dict[str, Any]:
     fields: dict[str, Any] = {}
     for entry in _ICON_HOLIDAYS:
         icons = entry["icons"]
-        rotations = _rotation_options(icons)
         fields[f"{entry['id']}_icon"] = {
             "type": "string",
             "title": f"{entry['name']} graphic",
-            "enum": [ic["id"] for ic in icons] + list(rotations),
+            "enum": [ic["id"] for ic in icons] + [_ROTATE],
             "x-enum-labels": {
                 **{ic["id"]: ic["label"] for ic in icons},
-                **{rid: label for rid, (label, _) in rotations.items()},
+                _ROTATE: "Rotate through all",
             },
             "x-show-if": {"field": "holiday", "equals": entry["id"]},
             "default": icons[0]["id"],
@@ -273,6 +258,7 @@ class CountdownApp(DisplayApp):
         self._target_dt: datetime | None = None
         self._icon_id: str | None = None
         self._rotation: list[str] = []  # icon ids to cycle through; empty = just _icon_id
+        self._confetti: bool = False  # confetti falling behind everything
         self._greeting: list[str] = []  # shown with the graphic on the day itself
         self._resolved: bool = False
         self._fetched_once: bool = False
@@ -329,6 +315,7 @@ class CountdownApp(DisplayApp):
         self._fetched_once = True
         self._rotation = []
         self._greeting = []
+        self._confetti = False
 
         if self.config.get("debug", False):
             self._event_name = "Sample Event"
@@ -352,7 +339,7 @@ class CountdownApp(DisplayApp):
             if icons:
                 valid_ids = [ic["id"] for ic in icons]
                 chosen = str(self.config.get(f"{holiday_id}_icon") or "")
-                self._rotation = _rotation_options(icons).get(chosen, ("", []))[1]
+                self._rotation = valid_ids if chosen == _ROTATE else []
                 self._icon_id = chosen if chosen in valid_ids else valid_ids[0]
             else:
                 self._icon_id = None
@@ -372,6 +359,7 @@ class CountdownApp(DisplayApp):
     def _resolve_birthday(self, now: datetime) -> None:
         name = str(self.config.get("birthday_name") or "").strip()
         self._event_name = f"{name}'s Birthday" if name else holiday_name(_BIRTHDAY)
+        self._confetti = True
         self._greeting = ["Happy", "Birthday", f"{name}!"] if name else ["Happy", "Birthday!"]
         try:
             born = date.fromisoformat(str(self.config.get("birthday_date") or "").strip())
@@ -431,7 +419,7 @@ class CountdownApp(DisplayApp):
     ) -> None:
         w, h = self.canvas.width, self.canvas.height
         pad = 2
-        img = Image.new("RGB", (w, h))
+        img = self._background(t)
 
         text_x = self._paste_icon(img, pad, t)
         avail_w = max(8, w - text_x - pad)
@@ -463,10 +451,26 @@ class CountdownApp(DisplayApp):
         total_h = sum(li.height for li in lines) + (len(lines) - 1) * 2
         y = max(0, (h - total_h) // 2)
         for li in lines:
-            img.paste(li, (text_x + (avail_w - li.width) // 2, y))
+            self._paste_text(img, li, text_x + (avail_w - li.width) // 2, y)
             y += li.height + 2
 
         blit(self.canvas, img)
+
+    def _background(self, t: float) -> Image.Image:
+        img = Image.new("RGB", (self.canvas.width, self.canvas.height))
+        if self._confetti:
+            draw_confetti(img, t)
+        return img
+
+    def _paste_text(self, img: Image.Image, text: Image.Image, x: int, y: int) -> None:
+        """Paste rendered text, outlined in black where confetti shows behind it."""
+        if not self._confetti:
+            img.paste(text, (x, y))
+            return
+        glyphs = Image.new("L", (text.width + 2, text.height + 2))
+        glyphs.paste(text.convert("L").point(lambda v: 255 if v else 0), (1, 1))
+        img.paste((0, 0, 0), (x - 1, y - 1), glyphs.filter(ImageFilter.MaxFilter(3)))
+        img.paste(text, (x, y), glyphs.crop((1, 1, text.width + 1, text.height + 1)))
 
     def _paste_icon(self, img: Image.Image, pad: int, t: float) -> int:
         """Draw the current graphic at the left edge; returns where text may start."""
@@ -474,7 +478,8 @@ class CountdownApp(DisplayApp):
         if not icon_id:
             return pad
         size = max(14, min(img.height - 2 * pad, img.width // 3))
-        img.paste(holiday_icon_img(icon_id, size, t=icon_t), (pad, (img.height - size) // 2))
+        icon = holiday_icon_img(icon_id, size, icon_t)
+        img.paste(icon, (pad, (img.height - size) // 2), icon)
         return pad + size + 4
 
     def _draw_greeting(
@@ -486,7 +491,7 @@ class CountdownApp(DisplayApp):
         """The birthday itself: the graphic plus "Happy Birthday <name>!"."""
         w, h = self.canvas.width, self.canvas.height
         pad, gap = 2, 2
-        img = Image.new("RGB", (w, h))
+        img = self._background(t)
         text_x = self._paste_icon(img, pad, t)
         avail_w = max(8, w - text_x - pad)
 
@@ -509,7 +514,7 @@ class CountdownApp(DisplayApp):
         ]
         y = max(0, (h - sum(li.height for li in imgs) - gap * (len(imgs) - 1)) // 2)
         for li in imgs:
-            img.paste(li, (text_x + (avail_w - li.width) // 2, y))
+            self._paste_text(img, li, text_x + (avail_w - li.width) // 2, y)
             y += li.height + gap
         blit(self.canvas, img)
 

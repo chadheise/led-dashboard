@@ -14,7 +14,6 @@ from tests.framework.clock import FIXED_NOW
 
 _JULY4 = datetime(2026, 7, 4, 0, 0, tzinfo=timezone.utc)
 _HALLOWEEN = datetime(2026, 10, 31, 0, 0, tzinfo=timezone.utc)
-_NEW_YEAR = datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
 _PAST = datetime(2026, 6, 1, 0, 0, tzinfo=timezone.utc)
 
 assert _PAST < FIXED_NOW < _JULY4  # fixture sanity
@@ -34,6 +33,7 @@ def _seed(name: str, target: datetime, icon_id: str | None = None):
 def _seed_birthday(target: datetime, icon_id: str):
     def seed(app: Any) -> None:
         _seed("Ava's Birthday", target, icon_id)(app)
+        app._confetti = True
         app._greeting = ["Happy", "Birthday", "Ava!"]
 
     return seed
@@ -47,11 +47,7 @@ def _fixtures() -> dict[str, dict[str, Any]]:
         },
         "holiday_icon": {
             "config": {"units": ["days", "hours", "minutes"]},
-            "seed": _seed("Halloween", _HALLOWEEN, icon_id="pumpkin"),
-        },
-        "animated_icon": {
-            "config": {"units": ["days", "hours", "minutes"]},
-            "seed": _seed("New Year's Day", _NEW_YEAR, icon_id="fireworks_animated"),
+            "seed": _seed("Halloween", _HALLOWEEN, icon_id="pumpkin_animated"),
         },
         "birthday": {
             "config": {"units": ["days", "hours", "minutes"]},
@@ -59,7 +55,7 @@ def _fixtures() -> dict[str, dict[str, Any]]:
         },
         "birthday_today": {
             "config": {},
-            "seed": _seed_birthday(_PAST, "confetti_animated"),
+            "seed": _seed_birthday(_PAST, "balloons_animated"),
         },
         "hours_minutes_seconds": {
             "config": {"units": ["hours", "minutes", "seconds"]},

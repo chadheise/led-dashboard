@@ -23,16 +23,10 @@ def test_catalog_icon_has_asset(holiday_id: str, icon_id: str) -> None:
 
 
 @pytest.mark.parametrize("holiday_id,icon_id", _ICON_IDS)
-def test_only_animated_icons_have_multiple_frames(holiday_id: str, icon_id: str) -> None:
+def test_every_icon_is_animated(holiday_id: str, icon_id: str) -> None:
     with Image.open(_ICONS_DIR / f"{icon_id}.png") as strip:
         assert strip.width % strip.height == 0
-    assert (len(_icon_frames(icon_id, 28)) > 1) == icon_id.endswith("_animated")
-
-
-def test_every_graphic_has_static_and_animated_versions() -> None:
-    ids = {icon_id for _, icon_id in _ICON_IDS}
-    static = {i for i in ids if not i.endswith("_animated")}
-    assert ids == static | {f"{i}_animated" for i in static}
+    assert len(_icon_frames(icon_id, 28)) > 1
 
 
 def test_time_advances_and_loops_animated_icon() -> None:
@@ -46,4 +40,4 @@ def test_time_advances_and_loops_animated_icon() -> None:
 
 def test_new_year_defaults_to_clinking_glasses() -> None:
     # The first icon is the default, and the fallback for retired icon ids.
-    assert holiday_icons("new_year")[0]["id"] == "clinking_glasses"
+    assert holiday_icons("new_year")[0]["id"] == "clinking_glasses_animated"

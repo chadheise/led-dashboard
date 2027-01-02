@@ -17,6 +17,27 @@ _DEFAULT_PATH = Path("data/state.json")
 _APP_ID_RENAMES: dict[str, str] = {"flights": "flights_overhead"}
 
 
+
+def _migrate_countdown_icons(config: dict[str, Any]) -> bool:
+    """Point saved countdown graphics at the animated versions.
+
+    Each graphic used to come in static and "_animated" versions, with one
+    "rotate" choice per style; only the animated ones remain.
+    """
+    changed = False
+    for key, icon in config.items():
+        if not key.endswith("_icon") or not isinstance(icon, str) or not icon:
+            continue
+        if icon == "rotate_animated":
+            config[key] = "rotate"
+        elif icon != "rotate" and not icon.endswith("_animated"):
+            config[key] = f"{icon}_animated"
+        else:
+            continue
+        changed = True
+    return changed
+
+
 # ── Data models ────────────────────────────────────────────────────────────────
 
 
@@ -82,7 +103,7 @@ class StateStore:
         return self._migrate(state)
 
     def _migrate(self, state: AppState) -> AppState:
-        """Rewrite app_ids for apps that have since been renamed (one-time, idempotent)."""
+        """Bring state saved by older versions up to date (one-time, idempotent)."""
         changed = False
         for module in state.modules.values():
             new_id = _APP_ID_RENAMES.get(module.app_id)
@@ -93,6 +114,9 @@ class StateStore:
             if old_id in state.app_configs:
                 state.app_configs[new_id] = state.app_configs.pop(old_id)
                 changed = True
+        countdowns = [m.config for m in state.modules.values() if m.app_id == "countdown"]
+        for config in [*countdowns, state.app_configs.get("countdown", {})]:
+            changed |= _migrate_countdown_icons(config)
         if changed:
             self._state = state
             self._save()
