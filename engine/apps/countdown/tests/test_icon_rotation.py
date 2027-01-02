@@ -26,15 +26,14 @@ def _shown(app: CountdownApp, seconds: float, turns: int) -> list[str | None]:
     return [app._current_icon((i + 0.5) * seconds)[0] for i in range(turns)]
 
 
-@pytest.mark.parametrize("choice,animated", [("rotate", False), ("rotate_animated", True)])
-def test_new_year_rotates_through_one_style(choice: str, animated: bool) -> None:
-    ids = [ic["id"] for ic in holiday_icons("new_year") if ic["id"].endswith("_animated") == animated]
-    app = _app(holiday="new_year", new_year_icon=choice, graphic_seconds=4)
+def test_new_year_rotates_through_every_graphic() -> None:
+    ids = [ic["id"] for ic in holiday_icons("new_year")]
+    app = _app(holiday="new_year", new_year_icon="rotate", graphic_seconds=4)
     assert _shown(app, 4, len(ids) + 1) == ids + ids[:1]
 
 
 def test_each_turn_starts_its_animation_from_the_beginning() -> None:
-    app = _app(holiday="new_year", new_year_icon="rotate_animated", graphic_seconds=4)
+    app = _app(holiday="new_year", new_year_icon="rotate", graphic_seconds=4)
     assert app._current_icon(8.25)[1] == pytest.approx(0.25)
 
 
@@ -45,13 +44,12 @@ def test_every_holiday_with_graphics_offers_rotation() -> None:
             continue
         field = props[f"{holiday['id']}_icon"]
         assert "rotate" in field["enum"]
-        assert "rotate_animated" in field["enum"]
         assert set(field["enum"]) == set(field["x-enum-labels"])
 
 
 def test_single_graphic_does_not_rotate() -> None:
-    app = _app(holiday="halloween", halloween_icon="ghost")
-    assert set(_shown(app, 6, 4)) == {"ghost"}
+    app = _app(holiday="halloween", halloween_icon="ghost_animated")
+    assert set(_shown(app, 6, 4)) == {"ghost_animated"}
 
 
 @pytest.mark.parametrize("bad", [None, "", "abc", 0, -5])

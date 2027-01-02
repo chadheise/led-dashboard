@@ -1,10 +1,11 @@
-"""Animated holiday icons, plus the still icons drawn from scratch.
+"""Animated holiday icons.
 
 Each animation is a function of loop position ``p`` (0 <= p < 1) returning a
 complete SVG document, so every loop closes seamlessly by construction. Most
 re-pose the parts of a committed Twemoji source; the ones whose parts can't move
 that way (fireworks, mirror ball, rainbow, flag, paper fan, sleigh, snowflakes,
-balloons, confetti) are drawn from scratch. ``bake_icons.py`` rasterizes the frames into horizontal sprite strips.
+balloons) are drawn from scratch. ``bake_icons.py`` rasterizes the frames into
+horizontal sprite strips.
 """
 
 from __future__ import annotations
@@ -62,12 +63,6 @@ _SHELLS = [
     (25.5, 10.5, 11.0, "#2F9BFF", "#B8F0FF", 12, 0.34),
     (21.0, 18.0, 13.5, "#FFB81F", "#FFF0A0", 14, 0.67),
 ]
-# The still composes a big shell with two smaller ones clear of it.
-_STILL_SHELLS = [
-    (13.0, 13.0, 14.0, "#FF2E4C", "#FFC83A", 10, 0.52),
-    (28.5, 8.0, 8.5, "#2F9BFF", "#B8F0FF", 8, 0.45),
-    (25.5, 25.5, 10.0, "#3DDC5A", "#F4FF9A", 8, 0.5),
-]
 
 
 def _burst(x: float, y: float, radius: float, outer: str, inner: str, spokes: int, age: float) -> str:
@@ -97,10 +92,6 @@ def _burst(x: float, y: float, radius: float, outer: str, inner: str, spokes: in
     if flash > 0:
         out.append(_circle(x, y, 2.8 * flash, "#FFFFFF"))
     return "".join(out)
-
-
-def fireworks_still() -> str:
-    return _svg("".join(_burst(*shell) for shell in _STILL_SHELLS))
 
 
 def fireworks(p: float) -> str:
@@ -674,10 +665,6 @@ def santa_sleigh(p: float) -> str:
     return _svg(_moonlit_sky(p) + _sleigh_team(x, 1.0, path, 8 * p, p))
 
 
-def santa_sleigh_still() -> str:
-    return _svg(_moonlit_sky(0.1) + _sleigh_team(29.2, 0.78, lambda sx: 25.5 - 0.28 * sx, 0.05, None))
-
-
 def _snowflake(x: float, y: float, r: float, turn: float, color: str) -> str:
     out = []
     for arm in range(6):
@@ -704,10 +691,6 @@ def snowfall(p: float) -> str:
     return _svg("".join(out))
 
 
-def snowfall_still() -> str:
-    return snowfall(0.24)
-
-
 def snowman(p: float) -> str:
     # 0-1 body+head, 2 hat, 3 brim, 4 scarf, 5 buttons, 6 nose, 7 eyes, 8 both arms
     parts = _parts("snowman")
@@ -724,10 +707,6 @@ def snowman(p: float) -> str:
     body = _g(parts[0] + parts[5] + head + parts[4] + left + right, f"rotate({2.5 * _wave(p):.2f} 18 36)")
     ground = _ellipse(18, 37.5, 22, 3.6, "#FFFFFF")
     return _svg(clips + _snow(p, 10, 8) + ground + body, "-3 -6 42 42")
-
-
-def snowman_still() -> str:
-    return snowman(0.0)
 
 
 # -- Birthday -----------------------------------------------------------------
@@ -792,10 +771,6 @@ def balloons(p: float) -> str:
     return _svg("".join(out), "-1.5 -1.5 39 39")
 
 
-def balloons_still() -> str:
-    return balloons(0.0)
-
-
 def present(p: float) -> str:
     parts = _parts("present")  # box, lid, lid shadow, ribbon, bow
     clips = ('<defs><clipPath id="lid"><rect x="0" y="0" width="36" height="15"/></clipPath>'
@@ -823,43 +798,6 @@ def present(p: float) -> str:
              f"translate({3 * lift:.2f} {-3 * lift:.2f}) rotate({38 * lift:.2f} 34 13)")
     return _svg(clips + _g(box + lid + "".join(surprise), f"rotate({rattle:.2f} 18 35)"), "-4 -11 47 47")
 
-
-def confetti(p: float) -> str:
-    rng = random.Random(19)
-    out = []
-    count = 22
-    for i in range(count):
-        color = _PARTY_COLORS[(i + i // 6) % len(_PARTY_COLORS)]
-        # Golden-ratio columns and evenly staggered heights keep the shower even.
-        x = 36 * ((i * 0.618) % 1.0) + 1.8 * _wave(p, rng.choice([1, 2]), rng.random())
-        y = -4 + 44 * ((i / count + p) % 1.0)
-        turn, flip = 360 * p * rng.choice([-1, 1]) + rng.uniform(0, 360), rng.random()
-        if i % 6 == 0:  # a curl of streamer
-            pts = [(1.6 * math.sin(TAU * k / 8), -4.2 + 0.7 * k) for k in range(13)]
-            out.append(_g(_polyline(pts, color, 1.7), f"translate({x:.2f} {y:.2f}) rotate({turn:.1f})"))
-            continue
-        # Tumbling: the face narrows edge-on, and its back is a darker shade.
-        face = _wave(p, 3, flip)
-        shade = color if face > 0 else _mix(color, "#000000", 0.3)
-        height = 3.4 * max(0.4, abs(face))
-        out.append(_g(f'<rect x="-2.1" y="{-height / 2:.2f}" width="4.2" height="{height:.2f}" fill="{shade}"/>',
-                      f"translate({x:.2f} {y:.2f}) rotate({turn:.1f})"))
-    return _svg("".join(out))
-
-
-def confetti_still() -> str:
-    return confetti(0.1)
-
-
-# Static icons drawn here rather than rasterized straight from a Twemoji source.
-STILLS: dict[str, Callable[[], str]] = {
-    "fireworks": fireworks_still,
-    "santa_sleigh": santa_sleigh_still,
-    "snowfall": snowfall_still,
-    "snowman": snowman_still,
-    "balloons": balloons_still,
-    "confetti": confetti_still,
-}
 
 # icon id -> (frame function, loop length in seconds)
 ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
@@ -892,5 +830,4 @@ ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "birthday_cake_animated": (birthday_cake, 4.0),
     "balloons_animated": (balloons, 3.0),
     "present_animated": (present, 3.0),
-    "confetti_animated": (confetti, 3.0),
 }

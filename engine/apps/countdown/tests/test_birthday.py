@@ -69,7 +69,7 @@ def test_missing_or_bad_date_is_unresolved(bad: Any) -> None:
 def test_graphic_still_shows_on_the_day(name: str, size: tuple[int, int]) -> None:
     config = {"birthday_name": name, "birthday_date": FIXED_NOW.strftime("1990-%m-%d")}
     cake = _frame(_app(*size, **config))
-    balloons = _frame(_app(*size, **config, birthday_icon="balloons"))
+    balloons = _frame(_app(*size, **config, birthday_icon="balloons_animated"))
     assert cake != balloons
 
 

@@ -145,9 +145,9 @@ def holiday_icons(holiday_id: str) -> list[dict[str, str]]:
 
 # ── Icon loading ────────────────────────────────────────────────────────────
 #
-# Full-color holiday icons (mostly Twemoji), pre-rasterized to PNG by
-# `tools/bake_icons.py` and bundled under `icons/`. A square PNG is a static
-# icon; a wide one is an animation strip of square frames, side by side.
+# Full-color animated holiday icons (mostly Twemoji), pre-rasterized by
+# `tools/bake_icons.py` and bundled under `icons/` as PNG strips of square
+# frames, side by side.
 # Frames are resized lazily and cached per (icon, size) so the render loop just
 # indexes a list.
 
@@ -157,7 +157,7 @@ _icon_cache: dict[tuple[str, int], list[Image.Image]] = {}
 
 
 def _icon_frames(icon_id: str, size: int) -> list[Image.Image]:
-    """The icon's frames at `size`, composited onto black (one if static)."""
+    """The icon's RGBA frames at `size`."""
     cached = _icon_cache.get((icon_id, size))
     if cached is not None:
         return cached
@@ -171,24 +171,19 @@ def _icon_frames(icon_id: str, size: int) -> list[Image.Image]:
             frame = strip.crop((x, 0, x + side, side))
             if side != size:
                 frame = frame.resize((size, size), Image.LANCZOS)
-            img = Image.new("RGB", (size, size), (0, 0, 0))
-            img.paste(frame, (0, 0), frame)
-            frames.append(img)
+            frames.append(frame)
     else:
         logger.warning("No icon asset for holiday icon id %r", icon_id)
-        frames.append(Image.new("RGB", (size, size), (0, 0, 0)))
+        frames.append(Image.new("RGBA", (size, size), (0, 0, 0, 0)))
     _icon_cache[(icon_id, size)] = frames
     return frames
 
 
-def holiday_icon_img(
-    icon_id: str, size: int, color: tuple[int, int, int] | None = None, t: float = 0.0
-) -> Image.Image:
-    """The holiday icon composited onto black, scaled to a size x size square.
+def holiday_icon_img(icon_id: str, size: int, t: float = 0.0) -> Image.Image:
+    """The holiday icon at size x size, RGBA with a transparent background.
 
-    `t` (seconds, any epoch) selects the frame of an animated icon; static
-    icons ignore it. `color` is accepted for call-site compatibility but
-    ignored - the artwork is full-color. Unknown icon ids yield a blank tile.
+    `t` (seconds, any epoch) selects the animation frame. The image is cached
+    and shared: don't modify it. Unknown icon ids yield a blank tile.
     """
     frames = _icon_frames(icon_id, max(8, int(size)))
     return frames[int(t * _ANIMATION_FPS) % len(frames)]
