@@ -1,4 +1,4 @@
-"""Countdown snapshot suite: custom event, holiday icon, granularities, arrived.
+"""Countdown snapshot suite: custom event, holiday icon, birthday, granularities, arrived.
 
 The app's ``datetime.now()`` is frozen to ``clock.FIXED_NOW`` and the seeded
 targets are fixed instants, so the rendered deltas never change.
@@ -31,6 +31,14 @@ def _seed(name: str, target: datetime, icon_id: str | None = None):
     return seed
 
 
+def _seed_birthday(target: datetime, icon_id: str):
+    def seed(app: Any) -> None:
+        _seed("Ava's Birthday", target, icon_id)(app)
+        app._greeting = ["Happy", "Birthday", "Ava!"]
+
+    return seed
+
+
 def _fixtures() -> dict[str, dict[str, Any]]:
     return {
         "custom_event": {
@@ -44,6 +52,14 @@ def _fixtures() -> dict[str, dict[str, Any]]:
         "animated_icon": {
             "config": {"units": ["days", "hours", "minutes"]},
             "seed": _seed("New Year's Day", _NEW_YEAR, icon_id="fireworks_animated"),
+        },
+        "birthday": {
+            "config": {"units": ["days", "hours", "minutes"]},
+            "seed": _seed_birthday(_JULY4, "birthday_cake_animated"),
+        },
+        "birthday_today": {
+            "config": {},
+            "seed": _seed_birthday(_PAST, "confetti_animated"),
         },
         "hours_minutes_seconds": {
             "config": {"units": ["hours", "minutes", "seconds"]},

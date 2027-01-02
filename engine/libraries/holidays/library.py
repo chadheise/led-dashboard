@@ -24,6 +24,9 @@ _HOLIDAY_BY_ID: dict[str, dict[str, Any]] = {e["id"]: e for e in _HOLIDAYS}
 # lunar/lunisolar holidays whose dates are set by astronomical observation
 # and have no such formula — those are backed by a precomputed table in
 # holidays.json and gracefully resolve to None outside its covered range.
+#
+# "personal" entries (birthdays) have no date of their own: the user supplies
+# one, and `next_anniversary` finds when it next comes around.
 
 
 def _easter_date(year: int) -> date:
@@ -99,6 +102,25 @@ def next_occurrence(holiday_id: str, after: datetime) -> datetime | None:
         candidate = _holiday_date_for_year(entry, today.year + 1)
     if candidate is None:
         return None
+    return datetime.combine(candidate, datetime.min.time(), tzinfo=after.tzinfo)
+
+
+def next_anniversary(day: date, after: datetime) -> datetime:
+    """The next yearly recurrence of `day` at/after `after`, at local midnight.
+
+    Only the month and day matter. Feb 29 falls on Feb 28 in common years.
+    """
+
+    def in_year(year: int) -> date:
+        try:
+            return day.replace(year=year)
+        except ValueError:
+            return date(year, 2, 28)
+
+    today = after.date()
+    candidate = in_year(today.year)
+    if candidate < today:
+        candidate = in_year(today.year + 1)
     return datetime.combine(candidate, datetime.min.time(), tzinfo=after.tzinfo)
 
 
@@ -190,4 +212,5 @@ class HolidaysLibrary(Library):
     holiday_name = staticmethod(holiday_name)
     holiday_icons = staticmethod(holiday_icons)
     next_occurrence = staticmethod(next_occurrence)
+    next_anniversary = staticmethod(next_anniversary)
     holiday_icon_img = staticmethod(holiday_icon_img)

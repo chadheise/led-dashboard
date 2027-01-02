@@ -3,8 +3,8 @@
 Each animation is a function of loop position ``p`` (0 <= p < 1) returning a
 complete SVG document, so every loop closes seamlessly by construction. Most
 re-pose the parts of a committed Twemoji source; the ones whose parts can't move
-that way (fireworks, mirror ball, rainbow, flag, paper fan, sleigh, snowflakes) are drawn from scratch. ``bake_icons.py`` rasterizes the
-frames into horizontal sprite strips.
+that way (fireworks, mirror ball, rainbow, flag, paper fan, sleigh, snowflakes,
+balloons, confetti) are drawn from scratch. ``bake_icons.py`` rasterizes the frames into horizontal sprite strips.
 """
 
 from __future__ import annotations
@@ -730,12 +730,135 @@ def snowman_still() -> str:
     return snowman(0.0)
 
 
+# -- Birthday -----------------------------------------------------------------
+
+_PARTY_COLORS = ["#FF3B5C", "#FFC83A", "#35B8FF", "#4BD964", "#B77BFF", "#FF8A3E"]
+
+
+def birthday_cake(p: float) -> str:
+    # 0-1 plate, 2-5 cake, then (candle, flame) for the right, middle and left candles
+    parts = _parts("birthday_cake")
+    blow, relight = 0.4, 0.88
+    breath = _ramp(p, blow - 0.06, blow) * (1 - _ramp(p, blow + 0.2, blow + 0.26))
+    out = ["".join(parts[0:6])]
+    lights = []
+    # Left to right, the order the breath reaches them: (x, wick y, candle, flame).
+    candles = [(10.3, 6.4, parts[10], parts[11]), (18.0, 9.7, parts[8], parts[9]), (25.7, 6.4, parts[6], parts[7])]
+    for i, (x, y, candle, flame) in enumerate(candles):
+        out.append(candle)
+        gone = blow + 0.06 + 0.06 * i
+        lit = 1 - _ramp(p, gone, gone + 0.04) + _ramp(p, relight + 0.03 * i, relight + 0.03 * i + 0.05)
+        if lit > 0:
+            flicker = 1 + 0.1 * _wave(p, 5, i * 0.3) + 0.06 * _wave(p, 9, i * 0.17)
+            lean = 6 * _wave(p, 3, i * 0.21) - 30 * breath * (p < gone + 0.04)
+            lights.append(_circle(x, y - 2.5, 5.2 * lit, "#FFB347", 0.22))
+            lights.append(_g(flame + _ellipse(x, y - 1.6, 0.9, 1.4, "#FFF3B0"),
+                             f"translate({x} {y}) skewX({lean:.2f}) scale({1.15 * lit:.3f} {1.25 * lit * flicker:.3f}) translate({-x} {-y})"))
+        smoke = _ramp(p, gone + 0.03, relight)
+        if 0 < smoke < 1:
+            for k in range(7):  # a wavering thread of smoke that thins as it climbs
+                u = smoke * 1.5 - k * 0.09
+                if 0 < u < 1:
+                    drift = 1.6 * math.sin(TAU * (0.9 * u + i * 0.3)) * u + 2.0 * u
+                    lights.append(_circle(x + drift, y - 1 - 11 * u, 0.9 + 0.8 * u, "#DCE6EE", 1 - u * u))
+    out += lights
+    if breath > 0:
+        for i, (y, length) in enumerate(((1.0, 8.0), (4.5, 11.0), (8.0, 7.0))):
+            head = -4 + 40 * _ramp(p, blow - 0.06 + 0.02 * i, blow + 0.24)
+            out.append(_line(head - length, y, head, y, "#BFE6FF", 0.9, 0.75 * breath))
+    return _svg("".join(out), "-3 -6 42 42")
+
+
+def _balloon(x: float, y: float, color: str, tilt: float, tie: tuple[float, float]) -> str:
+    """A balloon centered on (x, y), with its string running down to `tie`."""
+    a = math.radians(tilt)
+    knot = (x - 9.2 * math.sin(a), y + 9.2 * math.cos(a))
+    string = []
+    for k in range(13):
+        u = k / 12
+        string.append((knot[0] + (tie[0] - knot[0]) * u + 0.9 * math.sin(TAU * u) * (1 - u), knot[1] + (tie[1] - knot[1]) * u))
+    body = (
+        _ellipse(0, 0, 6.8, 8.2, color) + _poly([(0, 7.6), (1.7, 9.9), (-1.7, 9.9)], _mix(color, "#000000", 0.2))
+        + _g(_ellipse(0, 0, 1.3, 2.4, "#FFFFFF", 0.75), "translate(-2.9 -3.2) rotate(28)")
+    )
+    return _polyline(string, "#E6ECF2", 0.7) + _g(body, f"translate({x:.2f} {y:.2f}) rotate({tilt:.2f})")
+
+
+def balloons(p: float) -> str:
+    out = []
+    for i, (x, y, color, tilt) in enumerate(((8.5, 13.0, "#35A8FF", -12), (27.5, 12.5, "#FFC22E", 12), (18.0, 10.5, "#FF2E4C", 0))):
+        sway = _wave(p, 1, i * 0.33)
+        out.append(_balloon(x + 1.3 * sway, y + 1.5 * _wave(p, 1, 0.2 + i * 0.37), color, tilt + 5 * sway, (18, 36)))
+    return _svg("".join(out), "-1.5 -1.5 39 39")
+
+
+def balloons_still() -> str:
+    return balloons(0.0)
+
+
+def present(p: float) -> str:
+    parts = _parts("present")  # box, lid, lid shadow, ribbon, bow
+    clips = ('<defs><clipPath id="lid"><rect x="0" y="0" width="36" height="15"/></clipPath>'
+             '<clipPath id="box"><rect x="0" y="15" width="36" height="21"/></clipPath></defs>')
+    # Rattle, burst open, hold while the surprise showers out, then close.
+    pop, shut = 0.28, 0.85
+    rattle = 4 * _ramp(p, 0.0, pop) * (1 - _ramp(p, pop, pop + 0.04)) * math.sin(TAU * 20 * p)
+    lift = _ease_out(_ramp(p, pop, pop + 0.14)) * (1 - _ramp(p, shut, 0.98) ** 2)
+    surprise = []
+    q = _ramp(p, pop, shut)
+    if 0 < q < 1:
+        rng = random.Random(5)
+        for i in range(22):
+            born, a = rng.uniform(0, 0.4), math.radians(-90 + rng.uniform(-48, 30))
+            speed, size = rng.uniform(26, 42), rng.uniform(1.3, 1.9)
+            u = (q - born) / 0.6
+            if 0 < u < 1:
+                x, y = 18 + math.cos(a) * speed * u, 15 + math.sin(a) * speed * u + 22 * u * u
+                color = _PARTY_COLORS[i % len(_PARTY_COLORS)]
+                surprise.append(_sparkle(x, y, 2.2 * size, color, 0.34) if i % 3 == 0 else _circle(x, y, size, color))
+    box = parts[0] + f'<g clip-path="url(#box)">{parts[3]}</g>'
+    if lift < 0.05:
+        box += parts[2]
+    lid = _g(parts[1] + f'<g clip-path="url(#lid)">{parts[3]}</g>' + parts[4],
+             f"translate({3 * lift:.2f} {-3 * lift:.2f}) rotate({38 * lift:.2f} 34 13)")
+    return _svg(clips + _g(box + lid + "".join(surprise), f"rotate({rattle:.2f} 18 35)"), "-4 -11 47 47")
+
+
+def confetti(p: float) -> str:
+    rng = random.Random(19)
+    out = []
+    count = 22
+    for i in range(count):
+        color = _PARTY_COLORS[(i + i // 6) % len(_PARTY_COLORS)]
+        # Golden-ratio columns and evenly staggered heights keep the shower even.
+        x = 36 * ((i * 0.618) % 1.0) + 1.8 * _wave(p, rng.choice([1, 2]), rng.random())
+        y = -4 + 44 * ((i / count + p) % 1.0)
+        turn, flip = 360 * p * rng.choice([-1, 1]) + rng.uniform(0, 360), rng.random()
+        if i % 6 == 0:  # a curl of streamer
+            pts = [(1.6 * math.sin(TAU * k / 8), -4.2 + 0.7 * k) for k in range(13)]
+            out.append(_g(_polyline(pts, color, 1.7), f"translate({x:.2f} {y:.2f}) rotate({turn:.1f})"))
+            continue
+        # Tumbling: the face narrows edge-on, and its back is a darker shade.
+        face = _wave(p, 3, flip)
+        shade = color if face > 0 else _mix(color, "#000000", 0.3)
+        height = 3.4 * max(0.4, abs(face))
+        out.append(_g(f'<rect x="-2.1" y="{-height / 2:.2f}" width="4.2" height="{height:.2f}" fill="{shade}"/>',
+                      f"translate({x:.2f} {y:.2f}) rotate({turn:.1f})"))
+    return _svg("".join(out))
+
+
+def confetti_still() -> str:
+    return confetti(0.1)
+
+
 # Static icons drawn here rather than rasterized straight from a Twemoji source.
 STILLS: dict[str, Callable[[], str]] = {
     "fireworks": fireworks_still,
     "santa_sleigh": santa_sleigh_still,
     "snowfall": snowfall_still,
     "snowman": snowman_still,
+    "balloons": balloons_still,
+    "confetti": confetti_still,
 }
 
 # icon id -> (frame function, loop length in seconds)
@@ -766,4 +889,8 @@ ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "santa_sleigh_animated": (santa_sleigh, 4.0),
     "snowfall_animated": (snowfall, 4.0),
     "snowman_animated": (snowman, 3.0),
+    "birthday_cake_animated": (birthday_cake, 4.0),
+    "balloons_animated": (balloons, 3.0),
+    "present_animated": (present, 3.0),
+    "confetti_animated": (confetti, 3.0),
 }
