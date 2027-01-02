@@ -455,6 +455,21 @@ async def save_display_settings(request: Request, body: DisplaySettingsBody) -> 
     return {"brightness": brightness}
 
 
+@router.get("/system/status")
+def get_system_status(request: Request) -> dict[str, Any]:
+    return request.app.state.updater.status()
+
+
+@router.post("/system/update", status_code=202)
+async def start_system_update(request: Request) -> dict[str, Any]:
+    """Pull the latest code and reboot; progress is reported by /system/status."""
+    updater = request.app.state.updater
+    if not updater.available:
+        raise HTTPException(409, "Update and reboot is only available in hardware mode")
+    updater.start()
+    return updater.status()
+
+
 @router.get("/status")
 def get_status(request: Request) -> dict[str, Any]:
     store = request.app.state.store

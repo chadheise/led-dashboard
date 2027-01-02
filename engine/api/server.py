@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .preview import router as preview_router
 from .routes import router as api_router
 from .websocket import router as ws_router
+from system_update import SystemUpdater
 
 
 def create_app(
@@ -29,6 +30,7 @@ def create_app(
     app.include_router(preview_router)
     app.include_router(api_router)
 
+    app.state.updater = SystemUpdater()
     if store is not None:
         app.state.store = store
     if scene_manager is not None:

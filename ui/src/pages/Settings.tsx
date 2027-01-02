@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppForm from "../components/AppForm";
 import AppIcon from "../components/AppIcon";
+import UpdateDevice from "../components/UpdateDevice";
 import {
   C,
   F,
@@ -461,6 +462,9 @@ export default function Settings() {
 
             <div style={{ ...sectionLabelStyle, marginTop: 24 }}>LIBRARIES</div>
             {cardGrid(libraries, (id) => navigate(`/settings/library/${id}`))}
+
+            <div style={{ ...sectionLabelStyle, marginTop: 24 }}>SYSTEM</div>
+            <UpdateDevice />
           </>
         )}
 
