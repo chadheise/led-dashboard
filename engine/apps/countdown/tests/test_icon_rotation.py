@@ -1,4 +1,4 @@
-"""The "rotate through all" graphic options."""
+"""The "rotate through all" and "none" graphic options."""
 
 from __future__ import annotations
 
@@ -65,3 +65,27 @@ def test_rotation_changes_the_rendered_frame() -> None:
         app._draw_countdown((200, 200, 200), (255, 0, 0), ["1d"], t)
         frames.append(bytes(app.canvas._pixels))
     assert frames[0] != frames[1]
+
+
+def test_every_graphic_can_be_turned_off() -> None:
+    props = CountdownApp.config_schema["properties"]
+    for holiday in list_holidays():
+        if not holiday.get("icons"):
+            continue
+        key = f"{holiday['id']}_icon"
+        assert props[key]["enum"][-1] == "none"
+        app = _app(holiday=holiday["id"], **{key: "none"})
+        assert app._current_icon(0.0)[0] is None
+
+
+def test_turning_the_graphic_off_stops_a_rotation() -> None:
+    app = _app(holiday="halloween", halloween_icon="rotate")
+    app.config = {"holiday": "halloween", "halloween_icon": "none"}
+    asyncio.run(app.fetch_data())
+    assert set(_shown(app, 6, 4)) == {None}
+
+
+def test_holiday_without_graphics_ignores_a_retired_choice() -> None:
+    assert "indigenous_peoples_day_icon" not in CountdownApp.config_schema["properties"]
+    app = _app(holiday="indigenous_peoples_day", indigenous_peoples_day_icon="feather_animated")
+    assert app._resolved and app._current_icon(0.0)[0] is None

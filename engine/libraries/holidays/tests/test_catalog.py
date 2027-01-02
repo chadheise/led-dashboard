@@ -29,8 +29,8 @@ def test_every_icon_is_animated(holiday_id: str, icon_id: str) -> None:
     assert len(_icon_frames(icon_id, 28)) > 1
 
 
-def test_every_holiday_has_an_icon() -> None:
-    assert [h["id"] for h in list_holidays() if not h.get("icons")] == []
+def test_only_indigenous_peoples_day_has_no_icon() -> None:
+    assert [h["id"] for h in list_holidays() if not h.get("icons")] == ["indigenous_peoples_day"]
 
 
 def test_time_advances_and_loops_animated_icon() -> None:

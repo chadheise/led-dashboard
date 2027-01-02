@@ -49,7 +49,7 @@ _HOLIDAY_BACKGROUNDS: dict[str, list[str]] = {
     "independence_day": ["fireworks", "waving_flag"],
     "bastille_day": ["waving_french_flag"],
     "halloween": ["halloween_mix", "ghosts", "witches", "bats", "skulls"],
-    "day_of_the_dead": ["sugar_skulls", "skulls"],
+    "day_of_the_dead": ["sugar_skulls"],
     "christmas": ["snow", "stars"],
 }
 
@@ -84,10 +84,11 @@ def _holiday_field_properties() -> dict[str, Any]:
             fields[f"{entry['id']}_icon"] = {
                 "type": "string",
                 "title": f"{entry['name']} graphic",
-                "enum": [ic["id"] for ic in icons] + [_ROTATE],
+                "enum": [ic["id"] for ic in icons] + [_ROTATE, "none"],
                 "x-enum-labels": {
                     **{ic["id"]: ic["label"] for ic in icons},
                     _ROTATE: "Rotate through all",
+                    "none": "None",
                 },
                 "x-show-if": {"field": "holiday", "equals": entry["id"]},
                 "default": icons[0]["id"],
@@ -425,9 +426,9 @@ class CountdownApp(DisplayApp):
             self._resolved = self._target_dt is not None
 
             icons = holiday_icons(holiday_id)
-            if icons:
+            chosen = str(self.config.get(f"{holiday_id}_icon") or "")
+            if icons and chosen != "none":
                 valid_ids = [ic["id"] for ic in icons]
-                chosen = str(self.config.get(f"{holiday_id}_icon") or "")
                 self._rotation = valid_ids if chosen == _ROTATE else []
                 self._icon_id = chosen if chosen in valid_ids else valid_ids[0]
             else:
