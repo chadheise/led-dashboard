@@ -1088,16 +1088,6 @@ def hammer_and_wrench(p: float) -> str:
     return _svg("".join(out), "-5 -4 43 43")
 
 
-# -- Indigenous Peoples' Day --------------------------------------------------
-
-
-def feather(p: float) -> str:
-    # Lifted a little from the original browns, which are too dark for the panel.
-    body = "".join(_parts("feather")).replace("#662113", "#8E3A1E").replace("#D99E82", "#F4E3D0")
-    drift = _wave(p)
-    return _svg(_g(body, f"translate({1.8 * drift:.2f} {1.6 * _wave(p, 2, 0.25):.2f}) rotate({13 * drift:.2f} 18 18)"), "-5 -4.5 46 46")
-
-
 # -- Day of the Dead ----------------------------------------------------------
 
 
@@ -1231,7 +1221,6 @@ ANIMATIONS: dict[str, tuple[Callable[[float], str], float]] = {
     "eiffel_tower_animated": (eiffel_tower, 3.0),
     "french_flag_animated": (french_flag, 1.5),
     "hammer_and_wrench_animated": (hammer_and_wrench, 1.5),
-    "feather_animated": (feather, 3.0),
     "sugar_skull_animated": (sugar_skull, 2.5),
     "bonfire_animated": (bonfire, 2.0),
     "medal_animated": (medal, 2.5),
